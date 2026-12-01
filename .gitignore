@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.ai/
+.opencode/
+docs/raw/*.pdf
+ref/*.mp4
+ref/*.mov
+test-results/
+playwright-report/
+.env.local
+*.log
