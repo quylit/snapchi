@@ -16,6 +16,7 @@ Kích hoạt skill này khi bóc tách và tích hợp một cụm tính năng t
    - `wakaru all "<bundle.js>" -o "<out>"`: tách module & làm rõ các tệp JS/Web đóng gói.
    - `asar extract "<app.asar>" "<out>"`: bung gói Electron.
    - `tar -xf` / `Expand-Archive`: bung `.zip`, `.tar.gz`, `.tgz`, `.jar`, `.whl`.
+4. **Minh bạch bằng chứng & Bảng đối chiếu bản mẫu:** Gắn nhãn `[ĐÃ XÁC THỰC]` / `[SUY LUẬN]` / `[PHỎNG ĐOÁN]` cho mọi quy luật trích rút (đặc biệt ở Phương pháp 3 Black-Box), cấm để `TODO`/placeholder dở dang, và luôn chốt bảng *Bản mẫu vs Bản tích hợp (Đã khớp · Còn thiếu · Làm tốt hơn)* kèm trạng thái `ĐÃ CHẠY KIỂM` / `CHƯA KIỂM` / `CẦN CHỦ MÁY CHỌN`.
 
 ---
 

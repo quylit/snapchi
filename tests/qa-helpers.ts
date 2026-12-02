@@ -1,7 +1,7 @@
-import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { type Page, expect } from '@playwright/test';
 
 export interface SimAudioState {
   beepCount?: number;

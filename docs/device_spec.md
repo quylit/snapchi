@@ -3,6 +3,7 @@
 > **Tham chiếu giao diện (`ref/`):**
 > - `ref/mau_800k_ban_gai.jpg`: Ảnh mẫu thực tế kiểu Locket — ảnh chụp đời thường kèm nhãn số tiền trắng nổi bật ở giữa (`800k`).
 > - `ref/locket_ref_1.jpg` .. `ref/locket_ref_5.jpg`: Giao diện chính thức Locket Widget trên iOS App Store (khung chụp vuông bo tròn giữa màn hình, nút chụp tròn lớn ở đáy, 2 nút phụ hai bên gồm chọn ảnh thư viện & đổi camera, thanh trên tối giản, vuốt dọc xem dòng thời gian, lưới ảnh lịch sử theo tháng).
+> - `ref/sds.mp4`: Video mẫu giao diện phong cách bánh bèo pastel dễ thương (nơ hồng `🎀`, thẻ bo góc lớn nền trắng sữa/hồng kem, thanh pill 4 góc nhìn `Hôm nay · Tuần · Tháng · Nhìn lại`, lưới lịch trái tim `♥` theo tuần & 31 ngày, thẻ tổng kết 2×2 kèm chuỗi ngày giữ thói quen, câu quote động lực tự sửa và mục *Chiến thắng nhỏ hôm nay* nhập nhanh kèm nút `+`).
 
 ---
 
@@ -57,11 +58,15 @@
   - Thanh tiến độ hiển thị % đã tiêu.
   - Đạt `>= 80%` và `< 100%`: nhắc màu vàng nhẹ (*"Sắp chạm hạn mức tháng"*).
   - Đạt `>= 100%`: cảnh báo rõ (*"Đã vượt hạn mức tháng"*).
+- **Bổ sung theo `ref/sds.mp4` (Cảm xúc pastel & theo dõi nhịp thời gian):**
+  - **Thanh 4 góc nhìn (`Hôm nay · Tuần · Tháng · Nhìn lại`):** Hỗ trợ chọn nhanh `Tuần 1..4`, xem **lưới lịch Trái Tim (`♥`)** theo ngày trong tuần & 31 ngày trong tháng (ngày có chi tiêu / giữ trong hạn mức sáng ô pastel có `♥`; chạm vào mở ảnh ngày đó).
+  - **Thẻ "Tổng kết tháng" 2×2 + Chuỗi ngày giữ ví:** Hiển thị *Tổng chi tháng · Số ngày ghi chép · Số ngày trong hạn mức · Chuỗi giữ hạn mức dài nhất*.
+  - **Góc cảm xúc tích cực:** Dòng câu nhắn động lực tự sửa được dưới tiêu đề tháng (`Tháng .. 🎀`) + ô nhập nhanh 1 chạm kèm nút `+` cho *"Chiến thắng nhỏ hôm nay"*, còn phần quản lý phụ thu gọn ở cuối trang.
 
 ### 2.4 Màn hình 4 — Cài đặt, Tùy biến Giao diện & Sao lưu 1 chạm
 - **5 Bảng màu (hỗ trợ chuyển nhanh):**
   1. `DARK_LOCKET` (Mặc định — Nền tối Locket)
-  2. `PASTEL_PINK` (Hồng Pastel dịu)
+  2. `PASTEL_PINK` (Hồng Pastel dễ thương kiểu `sds.mp4` — nền hồng kem trắng sữa, thẻ bo góc lớn, điểm nhấn hồng phấn pha tím dịu, nơ `🎀`)
   3. `WARM_CREAM` (Kem Ấm)
   4. `MINT_FRESH` (Xanh Mint nhẹ)
   5. `SOFT_LAVENDER` (Tím Nhạt)
