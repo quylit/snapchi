@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hướng dẫn đóng gói SnapChi — So sánh Cách 1A &amp; 1B</title>
+  <style>
+    :root {
+      --bg: #fff8f9;
+      --card: #ffffff;
+      --ink: #241921;
+      --muted: #665662;
+      --border: #f0dce3;
+      --accent: #e14b80;
+      --accent-soft: #ffe8f0;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --green: #15803d;
+      --green-soft: #f0fdf4;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 24px 16px 48px;
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .hero {
+      background: linear-gradient(135deg, #241921, #4a2339);
+      color: #fff;
+      padding: 28px 28px 24px;
+      border-radius: 20px;
+      margin-bottom: 22px;
+      box-shadow: 0 12px 28px rgba(36, 25, 33, 0.14);
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      line-height: 1.25;
+    }
+    .hero p {
+      margin: 0;
+      color: #f3dce6;
+      font-size: 15px;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 14px rgba(36, 25, 33, 0.04);
+    }
+    h2 {
+      margin: 0 0 14px;
+      font-size: 20px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .pill-a { background: var(--blue-soft); color: var(--blue); }
+    .pill-b { background: var(--accent-soft); color: var(--accent); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: #fdf2f6;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    tr:last-child td { border-bottom: none; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .box {
+      border-radius: 14px;
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+    }
+    .box-a { background: var(--blue-soft); border-color: #bfdbfe; }
+    .box-b { background: var(--accent-soft); border-color: #fbcfe8; }
+    .box h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+    .box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+    }
+    .steps {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .step {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 12px;
+      align-items: start;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: #fffdfd;
+    }
+    .num {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 15px;
+      color: #fff;
+    }
+    .num-a { background: var(--blue); }
+    .num-b { background: var(--accent); }
+    .step strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 15px;
+    }
+    .step p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .note {
+      margin-top: 14px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+    .note-green { background: var(--green-soft); color: var(--green); border: 1px solid #bbf7d0; }
+    .note-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid #fde68a; }
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 24px;
+    }
+    @media (max-width: 640px) {
+      .hero { padding: 20px; }
+      .card { padding: 18px 16px; }
+      th, td { padding: 9px 8px; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>Đóng gói SnapChi — So sánh &amp; Hướng dẫn Cách 1A và 1B</h1>
+      <p>Cả 2 cách đều dùng máy chủ miễn phí trên mạng để tạo file <strong>SnapChi.apk</strong> (Android) mà không cần cài 1,5 GB phần mềm lên máy tính của bạn. Bản Web cho iOS (iPhone) được tạo sẵn song song.</p>
+      <div class="badge-row">
+        <span class="badge">Tên thương mại: SnapChi</span>
+        <span class="badge">2 bản: Web iOS + APK Android</span>
+        <span class="badge">Giữ nguyên 100% giao diện</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>1. Cách 1A và 1B khác nhau ở điểm nào?</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 22%;">Tiêu chí</th>
+            <th style="width: 39%;">Cách 1A — PWABuilder (Microsoft)</th>
+            <th style="width: 39%;">Cách 1B — GitHub Actions (Capacitor)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Bản chất file APK</strong></td>
+            <td>Vỏ bọc mỏng mở thẳng đường link Web của bạn bằng nhân Chrome trong máy.</td>
+            <td>Gói trọn toàn bộ mã Web vào trong file <code>.apk</code> như một ứng dụng độc lập.</td>
+          </tr>
+          <tr>
+            <td><strong>Dùng khi mất mạng</strong></td>
+            <td>Lần đầu mở cần có mạng để tải web; các lần sau chạy offline được.</td>
+            <td><strong>Chạy 100% offline ngay từ lần mở đầu tiên</strong>, không cần đường link web.</td>
+          </tr>
+          <tr>
+            <td><strong>Độ dễ thao tác</strong></td>
+            <td><strong>Siêu dễ (2–5 phút)</strong>: chỉ cần dán link Web lên trang web rồi bấm tải.</td>
+            <td><strong>Trung bình (10 phút)</strong>: cần có tài khoản GitHub miễn phí để tải thư mục lên.</td>
+          </tr>
+          <tr>
+            <td><strong>Cập nhật bản mới</strong></td>
+            <td><strong>Rất sướng</strong>: sửa bản Web là mọi máy Android tự cập nhật, không cần gửi lại APK.</td>
+            <td>Sửa tính năng mới thì cần xuất lại file <code>.apk</code> mới để gửi khách hoặc nộp CH Play.</td>
+          </tr>
+          <tr>
+            <td><strong>Bán qua tay</strong></td>
+            <td>Khách cần vào mạng lần đầu; nếu bạn tắt link Web thì app có thể mất cập nhật.</td>
+            <td><strong>Cực kỳ hợp bán qua tay</strong>: gửi 1 file <code>SnapChi.apk</code> qua Zalo/Drive là xong vĩnh viễn.</td>
+          </tr>
+          <tr>
+            <td><strong>Đẩy lên CH Play</strong></td>
+            <td>Được (xuất sẵn file <code>.aab</code>). Đôi khi Google kiểm kỹ hơn nếu chỉ là vỏ bọc web.</td>
+            <td><strong>Dễ duyệt hơn</strong> vì là ứng dụng đóng gói độc lập hoàn chỉnh.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid-2" style="margin-top: 16px;">
+        <div class="box box-a">
+          <h3>Chọn 1A khi nào?</h3>
+          <ul>
+            <li>Muốn làm <strong>lẹ nhất có thể</strong> trong vài phút.</li>
+            <li>Muốn quản lý 1 bản Web duy nhất cho cả iOS lẫn Android, sửa lỗi 1 chỗ là cả 2 tự cập nhật.</li>
+          </ul>
+        </div>
+        <div class="box box-b">
+          <h3>Chọn 1B khi nào?</h3>
+          <ul>
+            <li>Ưu tiên <strong>bán qua tay gửi file APK</strong> cho khách dùng vĩnh viễn không phụ thuộc link Web.</li>
+            <li>Dự định đẩy lên <strong>CH Play</strong> chuyên nghiệp, cần app chạy hoàn toàn độc lập.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="pill pill-a">CÁCH 1A</span> Hướng dẫn chi tiết dùng PWABuilder (5 phút)</h2>
+      <ol class="steps">
+        <li class="step">
+          <div class="num num-a">1</div>
+          <div>
+            <strong>Hoàn thiện bản Web PWA SnapChi (Trợ lý làm sẵn)</strong>
+            <p>Đổi tên toàn bộ sang <strong>SnapChi</strong>, sửa 2 lỗi chữ nhỏ, tạo bộ icon đẹp (192×192, 512×512), tệp cấu hình <code>manifest.webmanifest</code> và bộ nhớ đệm chạy offline (Service Worker).</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-a">2</div>
+          <div>
+            <strong>Đưa bản Web lên link HTTPS miễn phí (Bản bán cho iOS luôn)</strong>
+            <p>Kéo thả thư mục <code>dist/</code> lên <strong>Netlify Drop</strong> (<code>app.netlify.com/drop</code>) hoặc <strong>Cloudflare Pages</strong> / <strong>GitHub Pages</strong> để có 1 đường link dạng <code>https://snapchi.netlify.app</code>. Link này gửi thẳng cho khách iPhone mở bằng Safari → bấm <em>Chia sẻ</em> → <em>Thêm vào MH chính</em>.</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-a">3</div>
+          <div>
+            <strong>Tạo file APK tự động trên PWABuilder</strong>
+            <p>Mở trang <code>https://www.pwabuilder.com</code> → dán link <code>https://...</code> ở Bước 2 → bấm <strong>Start</strong> → kiểm tra các mục báo xanh → bấm <strong>Package For Stores</strong> → chọn <strong>Android</strong> → bấm <strong>Download Package</strong>.</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-a">4</div>
+          <div>
+            <strong>Nhận file &amp; Phát hành</strong>
+            <p>Giải nén tệp <code>.zip</code> tải về: bên trong có sẵn file <code>.apk</code> (cài thử / bán qua tay Android), file <code>.aab</code> (nộp CH Play) và khóa ký <code>signing.keystore</code> (cất kỹ để cập nhật app sau này).</p>
+          </div>
+        </li>
+      </ol>
+      <div class="note note-amber">
+        <strong>Lưu ý cho iOS:</strong> Trình duyệt Safari trên iPhone <strong>không hỗ trợ</strong> cài app từ file HTML gửi qua Zalo; bắt buộc phải mở qua đường link <code>https://</code> như ở Bước 2 thì mới thêm ra màn hình chính đẹp như app thật được.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="pill pill-b">CÁCH 1B</span> Hướng dẫn chi tiết dùng GitHub Actions (APK độc lập)</h2>
+      <ol class="steps">
+        <li class="step">
+          <div class="num num-b">1</div>
+          <div>
+            <strong>Đóng sẵn vỏ Android &amp; kịch bản tự động (Trợ lý làm sẵn)</strong>
+            <p>Ngoài bản Web PWA cho iOS như Bước 1 của Cách 1A, trợ lý sẽ cài thêm vỏ ứng dụng <strong>Capacitor Android</strong> (gắn icon, tên app <code>SnapChi</code>, mã gói <code>com.snapchi.app</code>) và tạo sẵn tệp lệnh tự động <code>.github/workflows/build-apk.yml</code>.</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-b">2</div>
+          <div>
+            <strong>Tạo kho riêng tư miễn phí trên GitHub</strong>
+            <p>Đăng nhập <code>https://github.com</code> → bấm <strong>New repository</strong> → đặt tên <code>snapchi</code> → chọn chế độ <strong>Private</strong> (riêng tư, người ngoài không xem được mã nguồn) → bấm <strong>Create repository</strong>.</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-b">3</div>
+          <div>
+            <strong>Đẩy thư mục dự án lên GitHub</strong>
+            <p>Đẩy mã nguồn dự án từ máy lên kho <code>snapchi</code> vừa tạo (có thể dùng lệnh <code>git push</code> hoặc GitHub Desktop).</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-b">4</div>
+          <div>
+            <strong>Chờ máy chủ GitHub tự đóng gói (~3 phút)</strong>
+            <p>Mở tab <strong>Actions</strong> trên trang GitHub của bạn → thấy luồng <em>Build SnapChi APK</em> đang chạy tự động (máy chủ miễn phí của GitHub tự tải Java + Android SDK và đóng gói hộ, không tốn dung lượng máy bạn).</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num num-b">5</div>
+          <div>
+            <strong>Tải file SnapChi.apk về bán</strong>
+            <p>Khi luồng hiện dấu tích xanh, bấm vào mục <strong>Artifacts</strong> ở cuối trang → tải <code>SnapChi-apk.zip</code> → giải nén lấy file <code>SnapChi.apk</code>. Gửi thẳng file này cho khách Android cài và dùng <strong>100% offline</strong>.</p>
+          </div>
+        </li>
+      </ol>
+      <div class="note note-green">
+        <strong>Mẹo kết hợp tối ưu:</strong> Nếu chọn <strong>1B</strong>, bạn vẫn nhận được <strong>đủ cả bản Web PWA cho iOS</strong> (đưa lên link miễn phí cho khách iPhone) <strong>lẫn file APK độc lập cho Android</strong> (bán qua tay hoặc đẩy CH Play đều ngon).
+      </div>
+    </section>
+
+    <div class="footer">
+      Tài liệu nội bộ dự án SnapChi (mailocket) — Đọc trực tiếp offline trên trình duyệt.
+    </div>
+  </div>
+</body>
+</html>

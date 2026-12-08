@@ -5,7 +5,7 @@ import { createMailocketCore } from '../../src/core/store';
 const SAMPLE_IMG =
   'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCwAB//2Q==';
 
-describe('Mailocket Layer 1 — 10 Unit Test Suites & Fast-Check Fuzzing', () => {
+describe('Mailocket Layer 1 — 16 Unit Test Suites & Fast-Check Fuzzing (V1.2)', () => {
   it('Bo 1: Parser tien thong minh tieng Viet & bien tu choi', () => {
     const core = createMailocketCore({ forceMemoryStorage: true });
 
@@ -400,6 +400,7 @@ describe('Mailocket Layer 1 — 10 Unit Test Suites & Fast-Check Fuzzing', () =>
         expect(typeof parsed.ok).toBe('boolean');
         await core.setMotto(s);
         await core.addSmallWin(s);
+        await core.addCategory(s, 'STAR');
         const imp = await core.importBackupJson(s, 'MERGE');
         expect(typeof imp.importedCount).toBe('number');
       }),
@@ -437,6 +438,80 @@ describe('Mailocket Layer 1 — 10 Unit Test Suites & Fast-Check Fuzzing', () =>
         }
       ),
       { numRuns: 500 }
+    );
+
+    // Seeded anti-hardcode invariant #1: random cycleStartDay (1..28) & cross-month timestamps
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 28 }),
+        fc.array(
+          fc.record({
+            dayOffset: fc.integer({ min: -25, max: 25 }),
+            amount: fc.integer({ min: 2_000, max: 1_500_000 }),
+          }),
+          { minLength: 1, maxLength: 12 }
+        ),
+        async (cycleDay, items) => {
+          const anchor = new Date(2026, 11, 14, 12, 0, 0).getTime();
+          const c = createMailocketCore({ initialSimTime: anchor, forceMemoryStorage: true });
+          await c.init();
+          await c.setCycleStartDay(cycleDay);
+          for (const it of items) {
+            await c.addExpense({
+              amount: it.amount,
+              compactAmountLabel: c.formatCompactVnd(it.amount),
+              note: 'Seeded cycle fuzz',
+              category: 'FOOD',
+              captionPosition: 'CENTER',
+              imageDataUrl: SAMPLE_IMG,
+              bakedImageDataUrl: SAMPLE_IMG,
+              createdAt: anchor + it.dayOffset * 86_400_000,
+            });
+          }
+          const snap = c.getSnapshot();
+          const breakdownSum = snap.summary.breakdown.reduce((acc, b) => acc + b.amount, 0);
+          const calendarSum = snap.summary.heartCalendarDays.reduce((acc, d) => acc + d.totalAmount, 0);
+          expect(breakdownSum).toBe(snap.summary.totals.month);
+          expect(calendarSum).toBe(snap.summary.totals.month);
+        }
+      ),
+      { seed: 20261202, numRuns: 120 }
+    );
+
+    // Seeded anti-hardcode invariant #2: dynamic category add & delete never loses total VND
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.integer({ min: 5_000, max: 900_000 }), { minLength: 2, maxLength: 10 }),
+        async (amounts) => {
+          const anchor = new Date(2026, 11, 18, 9, 0, 0).getTime();
+          const c = createMailocketCore({ initialSimTime: anchor, forceMemoryStorage: true });
+          await c.init();
+          const added = await c.addCategory('Nhóm Fuzz Tạm', 'GIFT');
+          expect(added.ok).toBe(true);
+          const customId = added.ok ? added.category.id : 'OTHER';
+          let expectedSum = 0;
+          for (let i = 0; i < amounts.length; i++) {
+            const amt = amounts[i]!;
+            expectedSum += amt;
+            await c.addExpense({
+              amount: amt,
+              compactAmountLabel: c.formatCompactVnd(amt),
+              note: `Fuzz ${i}`,
+              category: i % 2 === 0 ? customId : 'SHOPPING',
+              captionPosition: 'CENTER',
+              imageDataUrl: SAMPLE_IMG,
+              bakedImageDataUrl: SAMPLE_IMG,
+            });
+          }
+          const del = await c.deleteCategory(customId);
+          expect(del.ok).toBe(true);
+          const snap = c.getSnapshot();
+          expect(snap.expenses.length).toBe(amounts.length);
+          expect(snap.summary.totals.month).toBe(expectedSum);
+          expect(snap.summary.breakdown.reduce((acc, b) => acc + b.amount, 0)).toBe(expectedSum);
+        }
+      ),
+      { seed: 20261203, numRuns: 120 }
     );
   });
 
@@ -489,8 +564,8 @@ describe('Mailocket Layer 1 — 10 Unit Test Suites & Fast-Check Fuzzing', () =>
     expect(snap.summary.habitStats.longestKeepWalletStreak).toBe(3);
     expect(typeof snap.summary.habitStats.currentKeepWalletStreak).toBe('number');
 
-    expect(snap.summary.weeks[0]?.days.length).toBe(7);
-    expect(snap.summary.weeks[0]?.heartDaysCount).toBe(5);
+    expect(snap.summary.viewedWeek.days.length).toBe(7);
+    expect(snap.summary.viewedWeek.keepWalletDaysCount).toBe(0);
 
     const day3Items = core.getExpensesForDate('2026-11-03');
     expect(day3Items.length).toBe(1);
@@ -557,5 +632,336 @@ describe('Mailocket Layer 1 — 10 Unit Test Suites & Fast-Check Fuzzing', () =>
     expect(legacyRes.importedCount).toBe(1);
     expect(core.getSnapshot().settings.theme).toBe('PASTEL_PINK');
     expect(core.getSnapshot().settings.mottoVi).toBe('Giữ ví xinh, sống nhẹ nhàng 🎀');
+  });
+
+  it('Bo 11: Lich Tuan & Ky chuan Thu thuc te T2 -> CN (CR-06)', async () => {
+    const wedDec2 = new Date(2026, 11, 2, 10, 0, 0).getTime();
+    const core = createMailocketCore({ initialSimTime: wedDec2, forceMemoryStorage: true });
+    await core.init();
+
+    const snap = core.getSnapshot();
+    const cells = snap.summary.heartCalendarDays;
+    expect(cells[0]?.dateKey).toBe('2026-12-01');
+    expect(cells[0]?.weekdayShortVi).toBe('T3');
+    expect(cells[0]?.weekdayIndex).toBe(1);
+    expect(snap.summary.leadingEmptyCells).toBe(1);
+
+    expect(cells[1]?.dateKey).toBe('2026-12-02');
+    expect(cells[1]?.isToday).toBe(true);
+    expect(cells[1]?.weekdayShortVi).toBe('T4');
+
+    const wk0 = snap.summary.viewedWeek;
+    expect(wk0.days.length).toBe(7);
+    expect(wk0.days[0]?.dateKey).toBe('2026-11-30');
+    expect(wk0.days[6]?.dateKey).toBe('2026-12-06');
+    expect(wk0.days.map((d) => d.weekdayShortVi)).toEqual(['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']);
+    expect(wk0.isCurrentWeek).toBe(true);
+
+    core.shiftViewedWeek(-1);
+    const wkPrev = core.getSnapshot().summary.viewedWeek;
+    expect(wkPrev.days[0]?.dateKey).toBe('2026-11-23');
+    expect(wkPrev.days[6]?.dateKey).toBe('2026-11-29');
+    expect(wkPrev.isCurrentWeek).toBe(false);
+
+    core.shiftViewedWeek(1);
+    expect(core.getSnapshot().summary.viewedWeek.days[0]?.dateKey).toBe('2026-11-30');
+    expect(core.getSnapshot().summary.viewedWeek.isCurrentWeek).toBe(true);
+
+    core.shiftViewedWeek(-1);
+    expect(core.getSnapshot().summary.viewedWeek.isCurrentWeek).toBe(false);
+    core.resetViewedWeekToToday();
+    expect(core.getSnapshot().summary.viewedWeek.days[0]?.dateKey).toBe('2026-11-30');
+    expect(core.getSnapshot().summary.viewedWeek.isCurrentWeek).toBe(true);
+  });
+
+  it('Bo 12: Chu ky chi tieu tuy chinh 1..28 ngay & Vat qua thang/nam (CR-07)', async () => {
+    const dec15 = new Date(2026, 11, 15, 10, 0, 0).getTime();
+    const core = createMailocketCore({ initialSimTime: dec15, forceMemoryStorage: true });
+    await core.init();
+    await core.setCycleStartDay(10);
+    await core.setMonthlyBudget(1_000_000);
+
+    await core.addExpense({
+      amount: 200_000,
+      compactAmountLabel: core.formatCompactVnd(200_000),
+      note: 'Truoc ky 09/12',
+      category: 'FOOD',
+      captionPosition: 'CENTER',
+      imageDataUrl: SAMPLE_IMG,
+      bakedImageDataUrl: SAMPLE_IMG,
+      createdAt: new Date(2026, 11, 9, 12, 0, 0).getTime(),
+    });
+    await core.addExpense({
+      amount: 300_000,
+      compactAmountLabel: core.formatCompactVnd(300_000),
+      note: 'Dau ky 10/12',
+      category: 'FOOD',
+      captionPosition: 'CENTER',
+      imageDataUrl: SAMPLE_IMG,
+      bakedImageDataUrl: SAMPLE_IMG,
+      createdAt: new Date(2026, 11, 10, 9, 0, 0).getTime(),
+    });
+    await core.addExpense({
+      amount: 500_000,
+      compactAmountLabel: core.formatCompactVnd(500_000),
+      note: 'Sang nam moi 05/01/2027',
+      category: 'SHOPPING',
+      captionPosition: 'CENTER',
+      imageDataUrl: SAMPLE_IMG,
+      bakedImageDataUrl: SAMPLE_IMG,
+      createdAt: new Date(2027, 0, 5, 14, 0, 0).getTime(),
+    });
+
+    const snap = core.getSnapshot();
+    expect(snap.viewedMonthKey).toBe('2026-12');
+    expect(snap.summary.leadingEmptyCells).toBe(3);
+    expect(snap.summary.heartCalendarDays.length).toBe(31);
+    expect(snap.summary.heartCalendarDays[0]?.dateKey).toBe('2026-12-10');
+    expect(snap.summary.heartCalendarDays[0]?.weekdayShortVi).toBe('T5');
+    expect(snap.summary.heartCalendarDays[30]?.dateKey).toBe('2027-01-09');
+    expect(snap.summary.heartCalendarDays[30]?.weekdayShortVi).toBe('T7');
+    expect(snap.summary.totals.month).toBe(800_000);
+    expect(snap.summary.byCategory.FOOD).toBe(300_000);
+    expect(snap.summary.byCategory.SHOPPING).toBe(500_000);
+    expect(snap.summary.breakdown.reduce((acc, b) => acc + b.amount, 0)).toBe(800_000);
+    expect(snap.summary.budgetUsedRatio).toBeCloseTo(0.8, 5);
+    expect(snap.summary.budgetStatus).toBe('WARN_80');
+
+    // Khi simTime = 02/12 (< 10) voi cycleStartDay = 10 -> ky hien hanh la 2026-11 (10/11 -> 09/12)
+    const dec02 = new Date(2026, 11, 2, 10, 0, 0).getTime();
+    const coreEarly = createMailocketCore({ initialSimTime: dec02, forceMemoryStorage: true });
+    await coreEarly.init();
+    await coreEarly.setCycleStartDay(10);
+    const snapEarly = coreEarly.getSnapshot();
+    expect(snapEarly.viewedMonthKey).toBe('2026-11');
+    expect(snapEarly.summary.heartCalendarDays[0]?.dateKey).toBe('2026-11-10');
+    expect(snapEarly.summary.heartCalendarDays[snapEarly.summary.heartCalendarDays.length - 1]?.dateKey).toBe(
+      '2026-12-09'
+    );
+
+    // Clamp bien [1..28]
+    await coreEarly.setCycleStartDay(0);
+    expect(coreEarly.getSnapshot().settings.cycleStartDay).toBe(1);
+    await coreEarly.setCycleStartDay(31);
+    expect(coreEarly.getSnapshot().settings.cycleStartDay).toBe(28);
+  });
+
+  it('Bo 13: Ngay den do 1 cham & Doi dau lich (●/★/✿/✦/🎀) (CR-08, CR-09)', async () => {
+    const dec02 = new Date(2026, 11, 2, 10, 0, 0).getTime();
+    const core = createMailocketCore({ initialSimTime: dec02, forceMemoryStorage: true });
+    await core.init();
+    await core.setMonthlyBudget(3_100_000);
+
+    await core.addExpense({
+      amount: 80_000,
+      compactAmountLabel: core.formatCompactVnd(80_000),
+      note: 'An sang',
+      category: 'FOOD',
+      captionPosition: 'CENTER',
+      imageDataUrl: SAMPLE_IMG,
+      bakedImageDataUrl: SAMPLE_IMG,
+      createdAt: dec02,
+    });
+
+    const beforeToggle = core.getSnapshot().summary.heartCalendarDays;
+    expect(beforeToggle[0]?.status).toBe('EMPTY');
+    expect(beforeToggle[0]?.markerSymbol).toBe('○');
+    expect(beforeToggle[1]?.status).toBe('WITHIN_BUDGET');
+    expect(beforeToggle[1]?.heartLit).toBe(true);
+    expect(beforeToggle[1]?.markerSymbol).toBe('●');
+    expect(beforeToggle[1]?.isRedDay).toBe(false);
+
+    await core.toggleRedDay('2026-12-02');
+    const afterOn = core.getSnapshot().summary.heartCalendarDays[1]!;
+    expect(afterOn.isRedDay).toBe(true);
+    expect(afterOn.status).toBe('WITHIN_BUDGET');
+    expect(afterOn.heartLit).toBe(true);
+
+    await core.toggleRedDay('2026-12-02');
+    expect(core.getSnapshot().summary.heartCalendarDays[1]?.isRedDay).toBe(false);
+
+    await core.toggleRedDay('2026-12-02');
+    await core.toggleRedDay('2026-12-05');
+    await core.setSpendingMarker('STAR');
+    const starCells = core.getSnapshot().summary.heartCalendarDays;
+    expect(starCells[1]?.markerSymbol).toBe('★');
+    expect(starCells[0]?.markerSymbol).toBe('○');
+    expect(core.getSpendingMarkerSymbol('BOW')).toBe('🎀');
+
+    await core.setCycleStartDay(5);
+    const exported = JSON.parse(core.exportBackupJson());
+    expect(exported.settings.cycleStartDay).toBe(5);
+    expect(exported.settings.spendingMarker).toBe('STAR');
+    expect(exported.redDays).toEqual(expect.arrayContaining(['2026-12-02', '2026-12-05']));
+
+    const mergeRes = await core.importBackupJson(
+      JSON.stringify({
+        ...exported,
+        redDays: ['2026-12-05', '2026-12-08'],
+      }),
+      'MERGE'
+    );
+    expect(mergeRes.totalCount).toBe(1);
+    expect(core.getSnapshot().redDays.sort()).toEqual(['2026-12-02', '2026-12-05', '2026-12-08']);
+  });
+
+  it('Bo 14: Quan ly nhom chi tieu dong toi da 12 nhom & An toan xoa nhom (CR-09, CR-10)', async () => {
+    const now = new Date(2026, 11, 10, 10, 0, 0).getTime();
+    const core = createMailocketCore({ initialSimTime: now, forceMemoryStorage: true });
+    await core.init();
+
+    const addDoc = await core.addCategory('Mua tài liệu', 'BOOK');
+    expect(addDoc.ok).toBe(true);
+    const docId = addDoc.ok ? addDoc.category.id : '';
+    expect(core.getCategoryIconSymbol(docId)).toBe('📚');
+    expect(core.getCategoryDisplay(docId).icon).toBe('📚');
+    expect(core.getCategories().length).toBe(6);
+    expect(core.getSnapshot().summary.breakdown.some((b) => b.category === docId)).toBe(true);
+    expect(core.getSnapshot().summary.byCategory[docId]).toBe(0);
+
+    // Them tiep 6 nhom de cham tran 12 nhom
+    for (let i = 7; i <= 12; i++) {
+      const r = await core.addCategory(`Nhóm thêm ${i}`, 'COFFEE');
+      expect(r.ok).toBe(true);
+    }
+    expect(core.getCategories().length).toBe(12);
+    const over13 = await core.addCategory('Nhóm thứ 13', 'GIFT');
+    expect(over13.ok).toBe(false);
+
+    // Xoa bot 1 nhom phu de thu them rong / trung ten
+    const tempCat = core.getCategories().find((c) => c.name === 'Nhóm thêm 12')!;
+    await core.deleteCategory(tempCat.id);
+    expect((await core.addCategory('   ', 'STAR')).ok).toBe(false);
+    expect((await core.addCategory('  ăn uống ', 'STAR')).ok).toBe(false);
+
+    const renRes = await core.renameCategory('FOOD', 'Ăn sáng');
+    expect(renRes.ok).toBe(true);
+    expect(core.getCategories().find((c) => c.id === 'FOOD')?.isCustomName).toBe(true);
+
+    await core.setCategoryIcon('BUBBLE_TEA', 'FLOWER');
+    expect(core.getCategoryDisplay('BUBBLE_TEA').icon).toBe('✿');
+
+    // Tao khoan chi 150k thuoc 'Mua tai lieu' roi xoa nhom -> chuyen ve OTHER, 0 mat tien
+    await core.addExpense({
+      amount: 150_000,
+      compactAmountLabel: core.formatCompactVnd(150_000),
+      note: 'Sach chuyen nganh',
+      category: docId,
+      captionPosition: 'CENTER',
+      imageDataUrl: SAMPLE_IMG,
+      bakedImageDataUrl: SAMPLE_IMG,
+    });
+    const delDoc = await core.deleteCategory(docId);
+    expect(delDoc.ok).toBe(true);
+    expect(delDoc.reassignedCount).toBe(1);
+    expect(core.getSnapshot().expenses[0]?.category).toBe('OTHER');
+    expect(core.getSnapshot().summary.totals.month).toBe(150_000);
+
+    const delOther = await core.deleteCategory('OTHER');
+    expect(delOther).toEqual({ ok: false, reassignedCount: 0 });
+
+    await core.resetCategoriesToDefault();
+    expect(core.getCategories().length).toBe(5);
+
+    // Tuong thich nguoc file JSON V1.0/V1.1 cu chi co categoryIcons, chua co categories & language
+    const baseExport = JSON.parse(core.exportBackupJson());
+    const { categories: _omitCats, language: _omitLang, ...oldSettings } = baseExport.settings;
+    const { redDays: _omitRed, smallWins: _omitWins, ...oldRoot } = baseExport;
+    const legacyV10 = JSON.stringify({
+      ...oldRoot,
+      settings: {
+        ...oldSettings,
+        categoryIcons: {
+          FOOD: 'COFFEE',
+          SHOPPING: 'SHOPPING_BAG',
+          TRANSPORT: 'SCOOTER',
+          BUBBLE_TEA: 'MILK_TEA',
+          OTHER: 'STAR',
+        },
+      },
+    });
+    const impLegacy = await core.importBackupJson(legacyV10, 'REPLACE');
+    expect(impLegacy.importedCount).toBe(1);
+    expect(core.getSnapshot().settings.language).toBe('VI');
+    expect(core.getCategoryDisplay('FOOD').iconId).toBe('COFFEE');
+  });
+
+  it('Bo 15: Chuyen doi ngon ngu VI <-> EN & Bao toan ten nhom tu dat (CR-11)', async () => {
+    const wedDec2 = new Date(2026, 11, 2, 10, 0, 0).getTime();
+    const core = createMailocketCore({ initialSimTime: wedDec2, forceMemoryStorage: true });
+    await core.init();
+
+    expect(core.getSnapshot().settings.language).toBe('VI');
+    await core.setLanguage('EN');
+    const enSnap1 = core.getSnapshot();
+    expect(enSnap1.settings.language).toBe('EN');
+    expect(enSnap1.summary.viewedWeek.days.map((d) => d.weekdayShortVi)).toEqual([
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+    ]);
+    expect(['FOOD', 'SHOPPING', 'TRANSPORT', 'BUBBLE_TEA', 'OTHER'].map((id) => core.getCategoryDisplay(id).label)).toEqual([
+      'Food',
+      'Shopping',
+      'Transport',
+      'Bubble Tea',
+      'Other',
+    ]);
+
+    const customCat = await core.addCategory('Mỹ phẩm', 'COSMETIC');
+    expect(customCat.ok).toBe(true);
+    const customId = customCat.ok ? customCat.category.id : '';
+    await core.renameCategory('FOOD', 'Ăn sáng');
+
+    expect(core.getCategoryDisplay(customId).label).toBe('Mỹ phẩm');
+    expect(core.getCategoryDisplay('FOOD').label).toBe('Ăn sáng');
+    expect(core.getCategoryDisplay('SHOPPING').label).toBe('Shopping');
+
+    await core.setLanguage('VI');
+    expect(core.getCategoryDisplay(customId).label).toBe('Mỹ phẩm');
+    expect(core.getCategoryDisplay('FOOD').label).toBe('Ăn sáng');
+    expect(core.getCategoryDisplay('SHOPPING').label).toBe('Mua sắm');
+
+    await core.setLanguage('EN');
+    const exportedEn = core.exportBackupJson();
+    expect(JSON.parse(exportedEn).settings.language).toBe('EN');
+
+    await core.setLanguage('VI');
+    await core.importBackupJson(exportedEn, 'REPLACE');
+    expect(core.getSnapshot().settings.language).toBe('EN');
+
+    const parsed = JSON.parse(exportedEn);
+    parsed.settings.language = undefined;
+    await core.importBackupJson(JSON.stringify(parsed), 'REPLACE');
+    expect(core.getSnapshot().settings.language).toBe('VI');
+  });
+
+  it('Bo 16: Nhan o nhap tien bo chu vi du vd: 800k (CR-12)', () => {
+    const core = createMailocketCore({ forceMemoryStorage: true });
+
+    const phVi = core.getAmountPlaceholder('VI');
+    const phEn = core.getAmountPlaceholder('EN');
+    expect(phVi).toBe('Nhập số tiền');
+    expect(phEn).toBe('Amount');
+    expect(phVi.toLowerCase()).not.toContain('vd:');
+    expect(phVi.toLowerCase()).not.toContain('800k');
+    expect(phEn.toLowerCase()).not.toContain('vd:');
+    expect(phEn.toLowerCase()).not.toContain('800k');
+
+    const errEmpty = core.parseAmountInput('');
+    expect(errEmpty.ok).toBe(false);
+    if (!errEmpty.ok) {
+      expect(errEmpty.error.toLowerCase()).not.toContain('vd:');
+      expect(errEmpty.error.toLowerCase()).not.toContain('800k');
+    }
+
+    expect(core.parseAmountInput('800k')).toMatchObject({ ok: true, amount: 800_000 });
+    expect(core.parseAmountInput('45.5k')).toMatchObject({ ok: true, amount: 45_500 });
+    expect(core.parseAmountInput('1.2tr')).toMatchObject({ ok: true, amount: 1_200_000 });
+    expect(core.parseAmountInput('50000')).toMatchObject({ ok: true, amount: 50_000 });
   });
 });

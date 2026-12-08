@@ -1,0 +1,18 @@
+{
+  "name": "SnapChi — Nhật ký chi tiêu qua ảnh",
+  "short_name": "SnapChi",
+  "description": "Chụp ảnh ghi chi tiêu siêu nhanh, hoạt động 100% offline.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121015",
+  "theme_color": "#e14b80",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

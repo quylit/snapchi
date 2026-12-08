@@ -7,18 +7,58 @@ export type ActiveView =
 
 export type SummarySubView = 'TODAY' | 'WEEK' | 'MONTH' | 'REVIEW';
 
-export type MonthWeekIndex = 1 | 2 | 3 | 4;
+export type SettingsSubTab = 'DISPLAY' | 'CATEGORIES' | 'DATA';
+
+export type AppLanguage = 'VI' | 'EN';
 
 export type HeartCellStatus = 'EMPTY' | 'WITHIN_BUDGET' | 'RECORDED' | 'OVER_DAILY';
 
+export type SpendingMarkerId = 'DOT' | 'STAR' | 'FLOWER' | 'SPARKLE' | 'BOW';
+
+export type CategoryIconId =
+  | 'FOOD_BOWL'
+  | 'MILK_TEA'
+  | 'SHOPPING_BAG'
+  | 'SCOOTER'
+  | 'COFFEE'
+  | 'BOOK'
+  | 'COSMETIC'
+  | 'GIFT'
+  | 'PASTEL_DOT'
+  | 'STAR'
+  | 'MINI_HEART'
+  | 'FLOWER';
+
 export type CaptureStage = 'VIEWFINDER' | 'COMPOSE';
 
-export type ExpenseCategory =
+export type BuiltinCategoryId =
   | 'FOOD'
   | 'SHOPPING'
   | 'TRANSPORT'
   | 'BUBBLE_TEA'
   | 'OTHER';
+
+export type ExpenseCategory = string;
+
+export interface CategoryDefinition {
+  id: ExpenseCategory;
+  name: string;
+  iconId: CategoryIconId;
+  isBuiltin: boolean;
+  isCustomName: boolean;
+  deletable: boolean;
+}
+
+export type CategoryMutationResult =
+  | {
+      ok: true;
+      category: CategoryDefinition;
+      categories: CategoryDefinition[];
+    }
+  | {
+      ok: false;
+      error: string;
+    };
 
 export type CaptionPosition = 'CENTER' | 'BOTTOM';
 
@@ -55,11 +95,18 @@ export type DataKey =
   | 'CAPTION_POS_CENTER'
   | 'CAPTION_POS_BOTTOM'
   | 'OCR_SCAN'
-  | 'CAT_FOOD'
-  | 'CAT_SHOPPING'
-  | 'CAT_TRANSPORT'
-  | 'CAT_BUBBLE_TEA'
-  | 'CAT_OTHER'
+  | 'CAT_SELECT_0'
+  | 'CAT_SELECT_1'
+  | 'CAT_SELECT_2'
+  | 'CAT_SELECT_3'
+  | 'CAT_SELECT_4'
+  | 'CAT_SELECT_5'
+  | 'CAT_SELECT_6'
+  | 'CAT_SELECT_7'
+  | 'CAT_SELECT_8'
+  | 'CAT_SELECT_9'
+  | 'CAT_SELECT_10'
+  | 'CAT_SELECT_11'
   | 'SAVE_EXPENSE'
   | 'DOWNLOAD_PHOTO'
   | 'RETAKE_PHOTO'
@@ -93,10 +140,10 @@ export type DataKey =
   | 'SUMMARY_TAB_REVIEW'
   | 'SUMMARY_MONTH_PREV'
   | 'SUMMARY_MONTH_NEXT'
-  | 'WEEK_SELECT_1'
-  | 'WEEK_SELECT_2'
-  | 'WEEK_SELECT_3'
-  | 'WEEK_SELECT_4'
+  | 'WEEK_PREV'
+  | 'WEEK_TODAY'
+  | 'WEEK_NEXT'
+  | 'RED_DAY_MODE_TOGGLE'
   | 'HEART_DAY_1'
   | 'HEART_DAY_2'
   | 'HEART_DAY_3'
@@ -137,16 +184,30 @@ export type DataKey =
   | 'SMALL_WIN_DELETE_1'
   | 'SMALL_WIN_DELETE_2'
   | 'SUMMARY_MORE_TOGGLE'
+  | 'SUMMARY_CYCLE_DAY_INPUT'
+  | 'SUMMARY_CYCLE_DAY_SAVE'
   | 'FILTER_CAT_ALL'
-  | 'FILTER_CAT_FOOD'
-  | 'FILTER_CAT_SHOPPING'
-  | 'FILTER_CAT_TRANSPORT'
-  | 'FILTER_CAT_BUBBLE_TEA'
-  | 'FILTER_CAT_OTHER'
+  | 'FILTER_CAT_0'
+  | 'FILTER_CAT_1'
+  | 'FILTER_CAT_2'
+  | 'FILTER_CAT_3'
+  | 'FILTER_CAT_4'
+  | 'FILTER_CAT_5'
+  | 'FILTER_CAT_6'
+  | 'FILTER_CAT_7'
+  | 'FILTER_CAT_8'
+  | 'FILTER_CAT_9'
+  | 'FILTER_CAT_10'
+  | 'FILTER_CAT_11'
   | 'FILTER_DATE_TODAY'
   | 'BUDGET_INPUT'
   | 'BUDGET_SAVE'
   | 'BUDGET_ALARM_ACK'
+  | 'SETTINGS_TAB_DISPLAY'
+  | 'SETTINGS_TAB_CATEGORIES'
+  | 'SETTINGS_TAB_DATA'
+  | 'LANG_VI'
+  | 'LANG_EN'
   | 'THEME_DARK_LOCKET'
   | 'THEME_PASTEL_PINK'
   | 'THEME_WARM_CREAM'
@@ -154,6 +215,43 @@ export type DataKey =
   | 'THEME_SOFT_LAVENDER'
   | 'BG_UPLOAD'
   | 'BG_RESET'
+  | 'SETTINGS_CYCLE_DAY_INPUT'
+  | 'SETTINGS_CYCLE_DAY_SAVE'
+  | 'MARKER_DOT'
+  | 'MARKER_STAR'
+  | 'MARKER_FLOWER'
+  | 'MARKER_SPARKLE'
+  | 'MARKER_BOW'
+  | 'CAT_TARGET_0'
+  | 'CAT_TARGET_1'
+  | 'CAT_TARGET_2'
+  | 'CAT_TARGET_3'
+  | 'CAT_TARGET_4'
+  | 'CAT_TARGET_5'
+  | 'CAT_TARGET_6'
+  | 'CAT_TARGET_7'
+  | 'CAT_TARGET_8'
+  | 'CAT_TARGET_9'
+  | 'CAT_TARGET_10'
+  | 'CAT_TARGET_11'
+  | 'CAT_EDIT_NAME_INPUT'
+  | 'CAT_EDIT_SAVE'
+  | 'CAT_DELETE'
+  | 'CAT_ICON_PICK_FOOD_BOWL'
+  | 'CAT_ICON_PICK_MILK_TEA'
+  | 'CAT_ICON_PICK_SHOPPING_BAG'
+  | 'CAT_ICON_PICK_SCOOTER'
+  | 'CAT_ICON_PICK_COFFEE'
+  | 'CAT_ICON_PICK_BOOK'
+  | 'CAT_ICON_PICK_COSMETIC'
+  | 'CAT_ICON_PICK_GIFT'
+  | 'CAT_ICON_PICK_PASTEL_DOT'
+  | 'CAT_ICON_PICK_STAR'
+  | 'CAT_ICON_PICK_MINI_HEART'
+  | 'CAT_ICON_PICK_FLOWER'
+  | 'CAT_ADD_NAME_INPUT'
+  | 'CAT_ADD_SUBMIT'
+  | 'CAT_RESET_DEFAULTS'
   | 'GEMINI_KEY_INPUT'
   | 'GEMINI_KEY_SAVE'
   | 'GEMINI_KEY_CLEAR'
@@ -204,9 +302,13 @@ export interface SmallWinItem {
 }
 
 export interface AppSettings {
+  language: AppLanguage;
   theme: ThemeId;
   customBgDataUrl: string | null;
   monthlyBudget: number;
+  cycleStartDay: number;
+  spendingMarker: SpendingMarkerId;
+  categories: CategoryDefinition[];
   mottoVi: string;
   geminiApiKey: string;
   soundEnabled: boolean;
@@ -220,6 +322,7 @@ export interface BackupPayloadV1 {
   settings: Omit<AppSettings, 'geminiApiKey'>;
   expenses: ExpenseRecord[];
   smallWins?: SmallWinItem[];
+  redDays?: string[];
 }
 
 export type AmountParseResult =
@@ -243,6 +346,8 @@ export interface SummaryTotals {
 export interface CategoryBreakdownItem {
   category: ExpenseCategory;
   labelVi: string;
+  iconId: CategoryIconId;
+  icon: string;
   amount: number;
   percentage: number;
   count: number;
@@ -251,34 +356,44 @@ export interface CategoryBreakdownItem {
 export interface HeartDayCell {
   dateKey: string;
   dayOfMonth: number;
+  monthOfYear: number;
+  weekdayIndex: number;
   weekdayShortVi: string;
-  weekIndex: MonthWeekIndex;
   totalAmount: number;
   compactAmountLabel: string;
   expenseCount: number;
   smallWinCount: number;
   heartLit: boolean;
+  isRedDay: boolean;
+  markerSymbol: string;
   status: HeartCellStatus;
   isToday: boolean;
 }
 
-export interface WeekRhythmSummary {
-  weekIndex: MonthWeekIndex;
+export interface RealWeekSummary {
+  weekStartDateKey: string;
+  weekEndDateKey: string;
   labelVi: string;
   rangeLabelVi: string;
+  isCurrentWeek: boolean;
   totalAmount: number;
   recordedDaysCount: number;
-  heartDaysCount: number;
+  keepWalletDaysCount: number;
+  redDaysCount: number;
   days: HeartDayCell[];
 }
 
 export interface MonthlyHabitStats {
   monthKey: string;
+  cycleStartDateKey: string;
+  cycleEndDateKey: string;
+  cycleLabelVi: string;
   daysInMonth: number;
   dailyBudgetLimit: number;
   monthTotal: number;
   recordedDaysCount: number;
   withinBudgetDaysCount: number;
+  redDaysCount: number;
   longestKeepWalletStreak: number;
   currentKeepWalletStreak: number;
   smallWinsCount: number;
@@ -287,17 +402,21 @@ export interface MonthlyHabitStats {
 export interface SummaryReport {
   totals: SummaryTotals;
   monthlyBudget: number;
+  cycleStartDay: number;
+  activeCycleKey: string;
+  activeCycleLabelVi: string;
   budgetUsedRatio: number;
   budgetStatus: BudgetStatus;
   budgetMessageVi: string;
-  byCategory: Record<ExpenseCategory, number>;
+  byCategory: Record<string, number>;
   breakdown: CategoryBreakdownItem[];
   filteredExpenses: ExpenseRecord[];
   viewedMonthKey: string;
-  selectedWeek: MonthWeekIndex;
+  viewedWeekStartDateKey: string;
+  leadingEmptyCells: number;
   habitStats: MonthlyHabitStats;
   heartCalendarDays: HeartDayCell[];
-  weeks: WeekRhythmSummary[];
+  viewedWeek: RealWeekSummary;
   todaySmallWins: SmallWinItem[];
   monthSmallWins: SmallWinItem[];
 }
@@ -330,8 +449,17 @@ export interface SimState {
   audio: SimAudioState;
   activeView: ActiveView;
   summarySubView: SummarySubView;
-  selectedWeek: MonthWeekIndex;
+  settingsSubTab: SettingsSubTab;
+  language: AppLanguage;
+  viewedWeekStartDateKey: string;
   viewedMonthKey: string;
+  cycleStartDay: number;
+  redDayMarkMode: boolean;
+  redDaysCount: number;
+  spendingMarker: SpendingMarkerId;
+  categoriesCount: number;
+  categoryLabels: string[];
+  editingCategoryId: ExpenseCategory;
   historyFilterDate: string | null;
   summaryMoreOpen: boolean;
   captureStage: CaptureStage;
@@ -360,10 +488,11 @@ export interface SimState {
 export interface StoreSnapshot {
   expenses: ExpenseRecord[];
   smallWins: SmallWinItem[];
+  redDays: string[];
   settings: AppSettings;
   summary: SummaryReport;
   viewedMonthKey: string;
-  selectedWeek: MonthWeekIndex;
+  viewedWeekStartDateKey: string;
   historyFilterDate: string | null;
   simTime: number;
   ocrStatus: OcrStatus;
@@ -387,7 +516,28 @@ export interface MailocketCoreApi {
   deleteSmallWin(id: string): Promise<boolean>;
   setViewedMonth(monthKey: string): void;
   shiftViewedMonth(deltaMonths: -1 | 1): string;
-  setSelectedWeek(week: MonthWeekIndex): void;
+  shiftViewedWeek(deltaWeeks: -1 | 1): string;
+  resetViewedWeekToToday(): string;
+  setCycleStartDay(day: number): Promise<number>;
+  toggleRedDay(dateKey: string): Promise<boolean>;
+  isRedDay(dateKey: string): boolean;
+  setSpendingMarker(marker: SpendingMarkerId): Promise<void>;
+  setLanguage(language: AppLanguage): Promise<void>;
+  getCategories(): CategoryDefinition[];
+  getCategoryDisplay(categoryId: ExpenseCategory): {
+    id: ExpenseCategory;
+    label: string;
+    iconId: CategoryIconId;
+    icon: string;
+  };
+  addCategory(name: string, iconId?: CategoryIconId): Promise<CategoryMutationResult>;
+  renameCategory(categoryId: ExpenseCategory, newName: string): Promise<CategoryMutationResult>;
+  setCategoryIcon(categoryId: ExpenseCategory, iconId: CategoryIconId): Promise<boolean>;
+  deleteCategory(categoryId: ExpenseCategory): Promise<{ ok: boolean; reassignedCount: number }>;
+  resetCategoriesToDefault(): Promise<CategoryDefinition[]>;
+  getCategoryIconSymbol(categoryId: ExpenseCategory): string;
+  getSpendingMarkerSymbol(marker?: SpendingMarkerId): string;
+  getAmountPlaceholder(language?: AppLanguage): string;
   setHistoryFilterDate(dateKey: string | null): void;
   getExpensesForDate(dateKey: string): ExpenseRecord[];
   setTheme(theme: ThemeId): Promise<void>;

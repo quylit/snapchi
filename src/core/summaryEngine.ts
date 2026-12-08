@@ -1,27 +1,28 @@
 import type {
+  AppLanguage,
   BudgetStatus,
   CategoryBreakdownItem,
+  CategoryDefinition,
   ExpenseCategory,
   ExpenseRecord,
   HeartCellStatus,
   HeartDayCell,
-  MonthWeekIndex,
   MonthlyHabitStats,
+  RealWeekSummary,
   SmallWinItem,
+  SpendingMarkerId,
   SummaryReport,
-  WeekRhythmSummary,
+  ThemeId,
 } from '../types.ts';
 import { formatCompactVnd } from './amountParser.ts';
-
-const CATEGORY_META: ReadonlyArray<{ category: ExpenseCategory; labelVi: string }> = [
-  { category: 'FOOD', labelVi: 'Ăn uống' },
-  { category: 'SHOPPING', labelVi: 'Mua sắm' },
-  { category: 'TRANSPORT', labelVi: 'Đi lại' },
-  { category: 'BUBBLE_TEA', labelVi: 'Trà sữa' },
-  { category: 'OTHER', labelVi: 'Khác' },
-];
-
-const WEEKDAY_LABELS_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
+import {
+  CATEGORY_ICON_SYMBOLS,
+  SPENDING_MARKER_SYMBOLS,
+  getUiText,
+  getWeekdayHeaders,
+  resolveCategoryLabel,
+} from './i18n.ts';
+import { clampCycleStartDay, createDefaultCategories } from './schemas.ts';
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
@@ -32,10 +33,6 @@ export function toLocalDateKey(ms: number): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-export function toLocalMonthKey(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
-}
 
 export function parseMonthKey(
   monthKey: string
@@ -50,6 +47,27 @@ export function parseMonthKey(
   };
 }
 
+function parseDateKey(
+  dateKey: string
+): { year: number; month: number; day: number } | null {
+  const match = dateKey.match(/^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (
+    probe.getFullYear() !== year ||
+    probe.getMonth() !== month - 1 ||
+    probe.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
 export function shiftMonthKey(monthKey: string, deltaMonths: -1 | 1): string {
   const parsed = parseMonthKey(monthKey);
   if (!parsed) {
@@ -59,31 +77,139 @@ export function shiftMonthKey(monthKey: string, deltaMonths: -1 | 1): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 }
 
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const parsed = parseDateKey(dateKey);
+  if (!parsed) {
+    return dateKey;
+  }
+  const d = new Date(parsed.year, parsed.month - 1, parsed.day + deltaDays, 12, 0, 0, 0);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+export function getMondayDateKey(ms: number): string {
+  const d = new Date(ms);
+  const weekdayIdx = (d.getDay() + 6) % 7;
+  const monday = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() - weekdayIdx,
+    12,
+    0,
+    0,
+    0
+  );
+  return `${monday.getFullYear()}-${pad2(monday.getMonth() + 1)}-${pad2(
+    monday.getDate()
+  )}`;
+}
+
+function normalizeWeekStartDateKey(
+  dateKey: string,
+  fallbackMs: number
+): string {
+  const parsed = parseDateKey(dateKey);
+  if (!parsed) {
+    return getMondayDateKey(fallbackMs);
+  }
+  const d = new Date(parsed.year, parsed.month - 1, parsed.day, 12, 0, 0, 0);
+  return getMondayDateKey(d.getTime());
+}
+
 function getDaysInMonth(year: number, month1To12: number): number {
   return new Date(year, month1To12, 0).getDate();
 }
 
-export function getWeekIndexFromDay(dayOfMonth: number): MonthWeekIndex {
-  if (dayOfMonth <= 7) {
-    return 1;
+export function resolveActiveCycleKey(
+  simTime: number,
+  cycleStartDay: number
+): string {
+  const d = new Date(simTime);
+  const safeDay = clampCycleStartDay(cycleStartDay);
+  const currentMonthKey = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  if (d.getDate() >= safeDay) {
+    return currentMonthKey;
   }
-  if (dayOfMonth <= 14) {
-    return 2;
+  return shiftMonthKey(currentMonthKey, -1);
+}
+
+interface CycleBounds {
+  cycleKey: string;
+  startMs: number;
+  endMs: number;
+  startDateKey: string;
+  endDateKey: string;
+  daysInCycle: number;
+  dayDates: Date[];
+}
+
+function getCycleBounds(cycleKey: string, cycleStartDay: number): CycleBounds {
+  const parsed = parseMonthKey(cycleKey) ?? {
+    year: new Date().getFullYear(),
+    month: new Date().getMonth() + 1,
+  };
+  const safeDay = clampCycleStartDay(cycleStartDay);
+  const daysInCycle = getDaysInMonth(parsed.year, parsed.month);
+  const startDate = new Date(parsed.year, parsed.month - 1, safeDay, 0, 0, 0, 0);
+  const endDate =
+    safeDay === 1
+      ? new Date(parsed.year, parsed.month - 1, daysInCycle, 23, 59, 59, 999)
+      : new Date(parsed.year, parsed.month, safeDay - 1, 23, 59, 59, 999);
+
+  const dayDates: Date[] = [];
+  for (let i = 0; i < daysInCycle; i += 1) {
+    dayDates.push(
+      new Date(
+        startDate.getFullYear(),
+        startDate.getMonth(),
+        startDate.getDate() + i,
+        12,
+        0,
+        0,
+        0
+      )
+    );
   }
-  if (dayOfMonth <= 21) {
-    return 3;
+
+  return {
+    cycleKey: `${parsed.year}-${pad2(parsed.month)}`,
+    startMs: startDate.getTime(),
+    endMs: endDate.getTime(),
+    startDateKey: toLocalDateKey(startDate.getTime()),
+    endDateKey: toLocalDateKey(endDate.getTime()),
+    daysInCycle,
+    dayDates,
+  };
+}
+
+function formatCycleHeadingLabel(
+  bounds: CycleBounds,
+  cycleStartDay: number,
+  language: AppLanguage,
+  isPastelPink: boolean
+): string {
+  const ui = getUiText(language);
+  const suffix = isPastelPink ? ' 🎀' : '';
+  const parsed = parseMonthKey(bounds.cycleKey);
+  if (cycleStartDay === 1 && parsed) {
+    return `${ui.monthHeadingPrefix} ${parsed.month}/${parsed.year}${suffix}`;
   }
-  return 4;
+  const s = parseDateKey(bounds.startDateKey);
+  const e = parseDateKey(bounds.endDateKey);
+  if (s && e) {
+    return `${ui.cycleHeadingPrefix} ${pad2(s.day)}/${pad2(s.month)} – ${pad2(
+      e.day
+    )}/${pad2(e.month)}${suffix}`;
+  }
+  return `${ui.cycleHeadingPrefix} ${bounds.cycleKey}${suffix}`;
 }
 
 function getMondayStartMs(ms: number): number {
   const d = new Date(ms);
-  const day = d.getDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const weekdayIdx = (d.getDay() + 6) % 7;
   return new Date(
     d.getFullYear(),
     d.getMonth(),
-    d.getDate() + diffToMonday,
+    d.getDate() - weekdayIdx,
     0,
     0,
     0,
@@ -115,17 +241,19 @@ export function filterExpensesForDate(
 
 function evaluateBudgetStatus(
   monthTotal: number,
-  monthlyBudget: number
+  monthlyBudget: number,
+  language: AppLanguage
 ): {
   budgetUsedRatio: number;
   budgetStatus: BudgetStatus;
   budgetMessageVi: string;
 } {
+  const isEn = language === 'EN';
   if (monthlyBudget <= 0) {
     return {
       budgetUsedRatio: 0,
       budgetStatus: 'UNSET',
-      budgetMessageVi: 'Chưa đặt hạn mức tháng',
+      budgetMessageVi: isEn ? 'Cycle budget not set' : 'Chưa đặt hạn mức kỳ',
     };
   }
   const ratio = monthTotal / monthlyBudget;
@@ -133,28 +261,28 @@ function evaluateBudgetStatus(
     return {
       budgetUsedRatio: ratio,
       budgetStatus: 'OVER_100',
-      budgetMessageVi: 'Đã vượt hạn mức tháng',
+      budgetMessageVi: isEn ? 'Exceeded cycle budget' : 'Đã vượt hạn mức kỳ',
     };
   }
   if (ratio >= 0.8) {
     return {
       budgetUsedRatio: ratio,
       budgetStatus: 'WARN_80',
-      budgetMessageVi: 'Sắp chạm hạn mức tháng',
+      budgetMessageVi: isEn ? 'Approaching cycle budget' : 'Sắp chạm hạn mức kỳ',
     };
   }
   return {
     budgetUsedRatio: ratio,
     budgetStatus: 'OK',
-    budgetMessageVi: 'Chi tiêu đang trong hạn mức',
+    budgetMessageVi: isEn ? 'Spending within budget' : 'Chi tiêu đang trong hạn mức',
   };
 }
 
 function computeKeepWalletStreaks(
   days: readonly HeartDayCell[],
-  viewedMonthKey: string,
-  currentSimMonthKey: string,
-  todayDayOfMonth: number
+  viewedCycleKey: string,
+  activeCycleKey: string,
+  todayDateKey: string
 ): { longest: number; current: number } {
   let longest = 0;
   let running = 0;
@@ -170,10 +298,10 @@ function computeKeepWalletStreaks(
   }
 
   let current = 0;
-  if (viewedMonthKey === currentSimMonthKey) {
-    const todayIdx = Math.min(Math.max(todayDayOfMonth - 1, 0), days.length - 1);
-    const todayCell = days[todayIdx];
-    if (todayCell) {
+  if (viewedCycleKey === activeCycleKey) {
+    const todayIdx = days.findIndex((cell) => cell.dateKey === todayDateKey);
+    if (todayIdx >= 0) {
+      const todayCell = days[todayIdx];
       if (todayCell.status === 'OVER_DAILY') {
         current = 0;
       } else {
@@ -184,7 +312,7 @@ function computeKeepWalletStreaks(
         }
       }
     }
-  } else if (viewedMonthKey < currentSimMonthKey) {
+  } else if (viewedCycleKey < activeCycleKey) {
     let idx = days.length - 1;
     while (idx >= 0 && days[idx]?.heartLit) {
       current += 1;
@@ -198,10 +326,16 @@ function computeKeepWalletStreaks(
 interface SummaryEngineInput {
   expenses: readonly ExpenseRecord[];
   smallWins: readonly SmallWinItem[];
+  redDays: readonly string[];
+  categories: readonly CategoryDefinition[];
+  language: AppLanguage;
+  theme?: ThemeId;
+  spendingMarker: SpendingMarkerId;
+  cycleStartDay: number;
   monthlyBudget: number;
   simTime: number;
   viewedMonthKey: string;
-  selectedWeek: MonthWeekIndex;
+  viewedWeekStartDateKey: string;
   filterCategory: ExpenseCategory | 'ALL';
   filterTodayOnly: boolean;
 }
@@ -210,108 +344,129 @@ export function buildSummaryReport(input: SummaryEngineInput): SummaryReport {
   const {
     expenses,
     smallWins,
+    redDays,
     monthlyBudget,
     simTime,
     viewedMonthKey,
-    selectedWeek,
+    viewedWeekStartDateKey,
     filterCategory,
     filterTodayOnly,
   } = input;
 
+  const language: AppLanguage = input.language ?? 'VI';
+  const categories =
+    input.categories.length > 0
+      ? input.categories
+      : createDefaultCategories(language);
+  const safeCycleStartDay = clampCycleStartDay(input.cycleStartDay);
+  const isPastelPink = input.theme === 'PASTEL_PINK';
+  const activeMarkerSymbol =
+    SPENDING_MARKER_SYMBOLS[input.spendingMarker] ?? SPENDING_MARKER_SYMBOLS.DOT;
+  const weekdayHeaders = getWeekdayHeaders(language);
+  const ui = getUiText(language);
+
   const todayDateKey = toLocalDateKey(simTime);
-  const currentSimMonthKey = toLocalMonthKey(simTime);
-  const todayDayOfMonth = new Date(simTime).getDate();
+  const activeCycleKey = resolveActiveCycleKey(simTime, safeCycleStartDay);
+  const activeCycleBounds = getCycleBounds(activeCycleKey, safeCycleStartDay);
   const weekStartMs = getMondayStartMs(simTime);
   const weekEndMs = getSundayEndMs(weekStartMs);
+
+  const validCategoryIds = new Set(categories.map((cat) => cat.id));
+  const fallbackCategoryId = validCategoryIds.has('OTHER')
+    ? 'OTHER'
+    : (categories[0]?.id ?? 'OTHER');
 
   let dayTotal = 0;
   let weekTotal = 0;
   let monthTotal = 0;
 
-  const byCategory: Record<ExpenseCategory, number> = {
-    FOOD: 0,
-    SHOPPING: 0,
-    TRANSPORT: 0,
-    BUBBLE_TEA: 0,
-    OTHER: 0,
-  };
-  const countByCategory: Record<ExpenseCategory, number> = {
-    FOOD: 0,
-    SHOPPING: 0,
-    TRANSPORT: 0,
-    BUBBLE_TEA: 0,
-    OTHER: 0,
-  };
+  const byCategory: Record<string, number> = {};
+  const countByCategory: Record<string, number> = {};
+  for (const cat of categories) {
+    byCategory[cat.id] = 0;
+    countByCategory[cat.id] = 0;
+  }
+
+  const dayExpenseTotals = new Map<string, number>();
+  const dayExpenseCounts = new Map<string, number>();
 
   for (const item of expenses) {
     const itemDateKey = toLocalDateKey(item.createdAt);
-    const itemMonthKey = itemDateKey.slice(0, 7);
+    dayExpenseTotals.set(
+      itemDateKey,
+      (dayExpenseTotals.get(itemDateKey) ?? 0) + item.amount
+    );
+    dayExpenseCounts.set(itemDateKey, (dayExpenseCounts.get(itemDateKey) ?? 0) + 1);
+
     if (itemDateKey === todayDateKey) {
       dayTotal += item.amount;
     }
     if (item.createdAt >= weekStartMs && item.createdAt <= weekEndMs) {
       weekTotal += item.amount;
     }
-    if (itemMonthKey === currentSimMonthKey) {
+    if (
+      item.createdAt >= activeCycleBounds.startMs &&
+      item.createdAt <= activeCycleBounds.endMs
+    ) {
       monthTotal += item.amount;
-      byCategory[item.category] += item.amount;
-      countByCategory[item.category] += 1;
+      const targetCat = validCategoryIds.has(item.category)
+        ? item.category
+        : fallbackCategoryId;
+      byCategory[targetCat] = (byCategory[targetCat] ?? 0) + item.amount;
+      countByCategory[targetCat] = (countByCategory[targetCat] ?? 0) + 1;
     }
   }
 
-  const breakdown: CategoryBreakdownItem[] = CATEGORY_META.map(
-    ({ category, labelVi }) => {
-      const amount = byCategory[category];
-      const percentage =
-        monthTotal > 0 ? Math.round((amount / monthTotal) * 1000) / 10 : 0;
-      return {
-        category,
-        labelVi,
-        amount,
-        percentage,
-        count: countByCategory[category],
-      };
-    }
+  const breakdown: CategoryBreakdownItem[] = categories.map((cat) => {
+    const amount = byCategory[cat.id] ?? 0;
+    const percentage =
+      monthTotal > 0 ? Math.round((amount / monthTotal) * 1000) / 10 : 0;
+    return {
+      category: cat.id,
+      labelVi: resolveCategoryLabel(cat, language),
+      iconId: cat.iconId,
+      icon: CATEGORY_ICON_SYMBOLS[cat.iconId] ?? '★',
+      amount,
+      percentage,
+      count: countByCategory[cat.id] ?? 0,
+    };
+  });
+
+  const budgetEval = evaluateBudgetStatus(monthTotal, monthlyBudget, language);
+  const activeCycleLabelVi = formatCycleHeadingLabel(
+    activeCycleBounds,
+    safeCycleStartDay,
+    language,
+    isPastelPink
   );
 
-  const budgetEval = evaluateBudgetStatus(monthTotal, monthlyBudget);
-
-  const parsedViewed =
-    parseMonthKey(viewedMonthKey) ?? parseMonthKey(currentSimMonthKey)!;
-  const resolvedMonthKey = `${parsedViewed.year}-${pad2(parsedViewed.month)}`;
-  const daysInMonth = getDaysInMonth(parsedViewed.year, parsedViewed.month);
-  const dailyBudgetLimit = monthlyBudget > 0 ? monthlyBudget / daysInMonth : 0;
-
-  const dayExpenseTotals = new Map<string, number>();
-  const dayExpenseCounts = new Map<string, number>();
-  for (const item of expenses) {
-    const dateKey = toLocalDateKey(item.createdAt);
-    if (dateKey.startsWith(`${resolvedMonthKey}-`)) {
-      dayExpenseTotals.set(
-        dateKey,
-        (dayExpenseTotals.get(dateKey) ?? 0) + item.amount
-      );
-      dayExpenseCounts.set(dateKey, (dayExpenseCounts.get(dateKey) ?? 0) + 1);
-    }
-  }
+  const resolvedViewedCycleKey = parseMonthKey(viewedMonthKey)
+    ? viewedMonthKey
+    : activeCycleKey;
+  const viewedCycleBounds = getCycleBounds(
+    resolvedViewedCycleKey,
+    safeCycleStartDay
+  );
+  const daysInCycle = viewedCycleBounds.daysInCycle;
+  const dailyBudgetLimit = monthlyBudget > 0 ? monthlyBudget / daysInCycle : 0;
 
   const daySmallWinCounts = new Map<string, number>();
   for (const win of smallWins) {
-    if (win.dateKey.startsWith(`${resolvedMonthKey}-`)) {
-      daySmallWinCounts.set(
-        win.dateKey,
-        (daySmallWinCounts.get(win.dateKey) ?? 0) + 1
-      );
-    }
+    daySmallWinCounts.set(
+      win.dateKey,
+      (daySmallWinCounts.get(win.dateKey) ?? 0) + 1
+    );
   }
 
-  const heartCalendarDays: HeartDayCell[] = [];
-  let viewedMonthTotal = 0;
-  let recordedDaysCount = 0;
-  let withinBudgetDaysCount = 0;
+  const redDaySet = new Set(redDays);
 
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    const dateKey = `${resolvedMonthKey}-${pad2(day)}`;
+  const buildDayCell = (
+    dateObj: Date,
+    cycleDailyLimit: number
+  ): HeartDayCell => {
+    const dateKey = `${dateObj.getFullYear()}-${pad2(
+      dateObj.getMonth() + 1
+    )}-${pad2(dateObj.getDate())}`;
     const totalAmount = dayExpenseTotals.get(dateKey) ?? 0;
     const expenseCount = dayExpenseCounts.get(dateKey) ?? 0;
     const smallWinCount = daySmallWinCounts.get(dateKey) ?? 0;
@@ -325,7 +480,7 @@ export function buildSummaryReport(input: SummaryEngineInput): SummaryReport {
     } else if (monthlyBudget <= 0) {
       status = 'RECORDED';
       heartLit = true;
-    } else if (totalAmount <= dailyBudgetLimit) {
+    } else if (totalAmount <= cycleDailyLimit) {
       status = 'WITHIN_BUDGET';
       heartLit = true;
     } else {
@@ -333,82 +488,105 @@ export function buildSummaryReport(input: SummaryEngineInput): SummaryReport {
       heartLit = false;
     }
 
-    viewedMonthTotal += totalAmount;
-    if (expenseCount > 0) {
-      recordedDaysCount += 1;
-    }
-    if (heartLit) {
-      withinBudgetDaysCount += 1;
-    }
+    const weekdayIndex = (dateObj.getDay() + 6) % 7;
 
-    const weekdayIdx = new Date(
-      parsedViewed.year,
-      parsedViewed.month - 1,
-      day
-    ).getDay();
-
-    heartCalendarDays.push({
+    return {
       dateKey,
-      dayOfMonth: day,
-      weekdayShortVi: WEEKDAY_LABELS_VI[weekdayIdx] ?? 'T2',
-      weekIndex: getWeekIndexFromDay(day),
+      dayOfMonth: dateObj.getDate(),
+      monthOfYear: dateObj.getMonth() + 1,
+      weekdayIndex,
+      weekdayShortVi: weekdayHeaders[weekdayIndex] ?? weekdayHeaders[0],
       totalAmount,
       compactAmountLabel: formatCompactVnd(totalAmount),
       expenseCount,
       smallWinCount,
       heartLit,
+      isRedDay: redDaySet.has(dateKey),
+      markerSymbol: hasActivity ? activeMarkerSymbol : '○',
       status,
       isToday: dateKey === todayDateKey,
-    });
+    };
+  };
+
+  const heartCalendarDays: HeartDayCell[] = [];
+  let viewedMonthTotal = 0;
+  let recordedDaysCount = 0;
+  let withinBudgetDaysCount = 0;
+  let cycleRedDaysCount = 0;
+
+  for (const dateObj of viewedCycleBounds.dayDates) {
+    const cell = buildDayCell(dateObj, dailyBudgetLimit);
+    heartCalendarDays.push(cell);
+    viewedMonthTotal += cell.totalAmount;
+    if (cell.expenseCount > 0) {
+      recordedDaysCount += 1;
+    }
+    if (cell.heartLit) {
+      withinBudgetDaysCount += 1;
+    }
+    if (cell.isRedDay) {
+      cycleRedDaysCount += 1;
+    }
   }
 
-  const weekRanges: ReadonlyArray<{
-    weekIndex: MonthWeekIndex;
-    labelVi: string;
-    rangeLabelVi: string;
-  }> = [
-    { weekIndex: 1, labelVi: 'Tuần 1', rangeLabelVi: '01–07' },
-    { weekIndex: 2, labelVi: 'Tuần 2', rangeLabelVi: '08–14' },
-    { weekIndex: 3, labelVi: 'Tuần 3', rangeLabelVi: '15–21' },
-    {
-      weekIndex: 4,
-      labelVi: 'Tuần 4',
-      rangeLabelVi: `22–${pad2(daysInMonth)}`,
-    },
-  ];
+  const leadingEmptyCells = heartCalendarDays[0]?.weekdayIndex ?? 0;
 
-  const weeks: WeekRhythmSummary[] = weekRanges.map((meta) => {
-    const days = heartCalendarDays.filter(
-      (cell) => cell.weekIndex === meta.weekIndex
-    );
-    let weekSum = 0;
-    let weekRecorded = 0;
-    let weekHearts = 0;
-    for (const cell of days) {
-      weekSum += cell.totalAmount;
-      if (cell.expenseCount > 0) {
-        weekRecorded += 1;
-      }
-      if (cell.heartLit) {
-        weekHearts += 1;
-      }
+  const resolvedWeekStart = normalizeWeekStartDateKey(
+    viewedWeekStartDateKey,
+    simTime
+  );
+  const currentWeekStart = getMondayDateKey(simTime);
+  const isCurrentWeek = resolvedWeekStart === currentWeekStart;
+
+  const weekDays: HeartDayCell[] = [];
+  let viewedWeekTotal = 0;
+  let weekRecordedCount = 0;
+  let weekKeepWalletCount = 0;
+  let weekRedCount = 0;
+
+  for (let offset = 0; offset < 7; offset += 1) {
+    const dateKey = shiftDateKey(resolvedWeekStart, offset);
+    const parsed = parseDateKey(dateKey)!;
+    const dateObj = new Date(parsed.year, parsed.month - 1, parsed.day, 12, 0, 0, 0);
+    const cell = buildDayCell(dateObj, dailyBudgetLimit);
+    weekDays.push(cell);
+    viewedWeekTotal += cell.totalAmount;
+    if (cell.expenseCount > 0) {
+      weekRecordedCount += 1;
     }
-    return {
-      weekIndex: meta.weekIndex,
-      labelVi: meta.labelVi,
-      rangeLabelVi: meta.rangeLabelVi,
-      totalAmount: weekSum,
-      recordedDaysCount: weekRecorded,
-      heartDaysCount: weekHearts,
-      days,
-    };
-  });
+    if (cell.heartLit) {
+      weekKeepWalletCount += 1;
+    }
+    if (cell.isRedDay) {
+      weekRedCount += 1;
+    }
+  }
+
+  const weekStartParts = parseDateKey(weekDays[0].dateKey)!;
+  const weekEndParts = parseDateKey(weekDays[6].dateKey)!;
+  const weekRangeLabel = `${pad2(weekStartParts.day)}/${pad2(
+    weekStartParts.month
+  )} – ${pad2(weekEndParts.day)}/${pad2(weekEndParts.month)}`;
+  const viewedWeek: RealWeekSummary = {
+    weekStartDateKey: weekDays[0].dateKey,
+    weekEndDateKey: weekDays[6].dateKey,
+    labelVi: isCurrentWeek
+      ? `${ui.weekCurrentLabel} (${weekRangeLabel})`
+      : `${ui.weekPrefix} (${weekRangeLabel})`,
+    rangeLabelVi: weekRangeLabel,
+    isCurrentWeek,
+    totalAmount: viewedWeekTotal,
+    recordedDaysCount: weekRecordedCount,
+    keepWalletDaysCount: weekKeepWalletCount,
+    redDaysCount: weekRedCount,
+    days: weekDays,
+  };
 
   const streaks = computeKeepWalletStreaks(
     heartCalendarDays,
-    resolvedMonthKey,
-    currentSimMonthKey,
-    todayDayOfMonth
+    viewedCycleBounds.cycleKey,
+    activeCycleBounds.cycleKey,
+    todayDateKey
   );
 
   const todaySmallWins = smallWins
@@ -416,16 +594,31 @@ export function buildSummaryReport(input: SummaryEngineInput): SummaryReport {
     .sort((a, b) => b.createdAt - a.createdAt);
 
   const monthSmallWins = smallWins
-    .filter((win) => win.dateKey.startsWith(`${resolvedMonthKey}-`))
+    .filter(
+      (win) =>
+        win.dateKey >= viewedCycleBounds.startDateKey &&
+        win.dateKey <= viewedCycleBounds.endDateKey
+    )
     .sort((a, b) => b.createdAt - a.createdAt);
 
+  const viewedCycleLabelVi = formatCycleHeadingLabel(
+    viewedCycleBounds,
+    safeCycleStartDay,
+    language,
+    isPastelPink
+  );
+
   const habitStats: MonthlyHabitStats = {
-    monthKey: resolvedMonthKey,
-    daysInMonth,
+    monthKey: viewedCycleBounds.cycleKey,
+    cycleStartDateKey: viewedCycleBounds.startDateKey,
+    cycleEndDateKey: viewedCycleBounds.endDateKey,
+    cycleLabelVi: viewedCycleLabelVi,
+    daysInMonth: daysInCycle,
     dailyBudgetLimit,
     monthTotal: viewedMonthTotal,
     recordedDaysCount,
     withinBudgetDaysCount,
+    redDaysCount: cycleRedDaysCount,
     longestKeepWalletStreak: streaks.longest,
     currentKeepWalletStreak: streaks.current,
     smallWinsCount: monthSmallWins.length,
@@ -433,7 +626,10 @@ export function buildSummaryReport(input: SummaryEngineInput): SummaryReport {
 
   const filteredExpenses = expenses
     .filter((item) => {
-      if (filterCategory !== 'ALL' && item.category !== filterCategory) {
+      const normalizedCat = validCategoryIds.has(item.category)
+        ? item.category
+        : fallbackCategoryId;
+      if (filterCategory !== 'ALL' && normalizedCat !== filterCategory) {
         return false;
       }
       if (filterTodayOnly && toLocalDateKey(item.createdAt) !== todayDateKey) {
@@ -450,17 +646,21 @@ export function buildSummaryReport(input: SummaryEngineInput): SummaryReport {
       month: monthTotal,
     },
     monthlyBudget,
+    cycleStartDay: safeCycleStartDay,
+    activeCycleKey: activeCycleBounds.cycleKey,
+    activeCycleLabelVi,
     budgetUsedRatio: budgetEval.budgetUsedRatio,
     budgetStatus: budgetEval.budgetStatus,
     budgetMessageVi: budgetEval.budgetMessageVi,
     byCategory,
     breakdown,
     filteredExpenses,
-    viewedMonthKey: resolvedMonthKey,
-    selectedWeek,
+    viewedMonthKey: viewedCycleBounds.cycleKey,
+    viewedWeekStartDateKey: viewedWeek.weekStartDateKey,
+    leadingEmptyCells,
     habitStats,
     heartCalendarDays,
-    weeks,
+    viewedWeek,
     todaySmallWins,
     monthSmallWins,
   };

@@ -1,15 +1,26 @@
+import {
+  CATEGORY_ICON_SYMBOLS,
+  SPENDING_MARKER_SYMBOLS,
+  getAmountPlaceholder,
+  getUiText
+} from '../core/i18n';
+import { parseDualApiKeys } from '../core/ocrClient';
 import type {
   ActiveView,
+  AppLanguage,
   BackupImportMode,
   CameraFacing,
   CaptionPosition,
   CaptureStage,
+  CategoryIconId,
   ExpenseCategory,
   ExpenseRecord,
   MailocketCoreApi,
   MailocketUiApi,
   PaletteMode,
+  SettingsSubTab,
   SimState,
+  SpendingMarkerId,
   StoreSnapshot,
   SummarySubView,
   ThemeId
@@ -28,6 +39,11 @@ interface UiState {
   frameCount: number;
   activeView: ActiveView;
   summarySubView: SummarySubView;
+  settingsSubTab: SettingsSubTab;
+  redDayMarkMode: boolean;
+  editingCategoryId: ExpenseCategory;
+  pendingAddIconId: CategoryIconId;
+  categoryIconTarget: 'EDIT' | 'ADD';
   summaryMoreOpen: boolean;
   mottoEditorOpen: boolean;
   captureStage: CaptureStage;
@@ -46,23 +62,38 @@ interface UiState {
   localToastVi: string;
 }
 
-const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
-  FOOD: 'Ăn uống',
-  SHOPPING: 'Mua sắm',
-  TRANSPORT: 'Đi lại',
-  BUBBLE_TEA: 'Trà sữa',
-  OTHER: 'Khác'
-};
-
-const THEME_OPTIONS: Array<{ id: ThemeId; key: string; label: string }> = [
-  { id: 'DARK_LOCKET', key: 'THEME_DARK_LOCKET', label: 'Tối Locket' },
-  { id: 'PASTEL_PINK', key: 'THEME_PASTEL_PINK', label: 'Hồng Pastel' },
-  { id: 'WARM_CREAM', key: 'THEME_WARM_CREAM', label: 'Kem Ấm' },
-  { id: 'MINT_FRESH', key: 'THEME_MINT_FRESH', label: 'Xanh Mint' },
-  { id: 'SOFT_LAVENDER', key: 'THEME_SOFT_LAVENDER', label: 'Tím Nhạt' }
+const THEME_SPECS: ReadonlyArray<{ id: ThemeId; key: string }> = [
+  { id: 'DARK_LOCKET', key: 'THEME_DARK_LOCKET' },
+  { id: 'PASTEL_PINK', key: 'THEME_PASTEL_PINK' },
+  { id: 'WARM_CREAM', key: 'THEME_WARM_CREAM' },
+  { id: 'MINT_FRESH', key: 'THEME_MINT_FRESH' },
+  { id: 'SOFT_LAVENDER', key: 'THEME_SOFT_LAVENDER' }
 ];
 
-function formatDateTimeVi(timestamp: number): string {
+const MARKER_SPECS: ReadonlyArray<{ id: SpendingMarkerId; key: string }> = [
+  { id: 'DOT', key: 'MARKER_DOT' },
+  { id: 'STAR', key: 'MARKER_STAR' },
+  { id: 'FLOWER', key: 'MARKER_FLOWER' },
+  { id: 'SPARKLE', key: 'MARKER_SPARKLE' },
+  { id: 'BOW', key: 'MARKER_BOW' }
+];
+
+const CATEGORY_ICON_SPECS: ReadonlyArray<{ id: CategoryIconId; key: string }> = [
+  { id: 'FOOD_BOWL', key: 'CAT_ICON_PICK_FOOD_BOWL' },
+  { id: 'MILK_TEA', key: 'CAT_ICON_PICK_MILK_TEA' },
+  { id: 'SHOPPING_BAG', key: 'CAT_ICON_PICK_SHOPPING_BAG' },
+  { id: 'SCOOTER', key: 'CAT_ICON_PICK_SCOOTER' },
+  { id: 'COFFEE', key: 'CAT_ICON_PICK_COFFEE' },
+  { id: 'BOOK', key: 'CAT_ICON_PICK_BOOK' },
+  { id: 'COSMETIC', key: 'CAT_ICON_PICK_COSMETIC' },
+  { id: 'GIFT', key: 'CAT_ICON_PICK_GIFT' },
+  { id: 'PASTEL_DOT', key: 'CAT_ICON_PICK_PASTEL_DOT' },
+  { id: 'STAR', key: 'CAT_ICON_PICK_STAR' },
+  { id: 'MINI_HEART', key: 'CAT_ICON_PICK_MINI_HEART' },
+  { id: 'FLOWER', key: 'CAT_ICON_PICK_FLOWER' }
+];
+
+function formatDateTimeShort(timestamp: number): string {
   const d = new Date(timestamp);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
@@ -71,9 +102,11 @@ function formatDateTimeVi(timestamp: number): string {
   return `${hh}:${mm} · ${dd}/${mo}`;
 }
 
-function getMonthKeyFromTimestamp(ts: number): string {
+function toLocalDateKey(ts: number): string {
   const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
 }
 
 function triggerDownload(dataUrlOrBlobUrl: string, filename: string, revoke = false): void {
@@ -95,16 +128,23 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let unsubscribeCore: (() => void) | null = null;
   let latestSnapshot: StoreSnapshot = core.getSnapshot();
 
+  const initialCatId = latestSnapshot.settings.categories[0]?.id ?? 'FOOD';
+
   const uiState: UiState = {
     frameCount: 0,
     activeView: 'CAPTURE',
     summarySubView: 'TODAY',
+    settingsSubTab: 'DISPLAY',
+    redDayMarkMode: false,
+    editingCategoryId: initialCatId,
+    pendingAddIconId: 'STAR',
+    categoryIconTarget: 'EDIT',
     summaryMoreOpen: false,
     mottoEditorOpen: false,
     captureStage: 'VIEWFINDER',
     guideOpen: false,
     safariGuideOpen: false,
-    selectedCategory: 'FOOD',
+    selectedCategory: initialCatId,
     filterCategory: 'ALL',
     filterTodayOnly: false,
     captionPosition: 'CENTER',
@@ -122,14 +162,23 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let lcdScreenEl: HTMLElement | null = null;
   let toastBannerEl: HTMLElement | null = null;
   let guideDockEl: HTMLElement | null = null;
+  let guideTitleEl: HTMLElement | null = null;
+  let guideListEl: HTMLUListElement | null = null;
 
   let navCaptureBtn: HTMLButtonElement | null = null;
   let navSummaryBtn: HTMLButtonElement | null = null;
+  let themeCycleBtn: HTMLButtonElement | null = null;
   let navSettingsBtn: HTMLButtonElement | null = null;
   let guideToggleBtn: HTMLButtonElement | null = null;
 
   let capturePanel: HTMLElement | null = null;
   let viewfinderBox: HTMLElement | null = null;
+  let pickGalleryBtnEl: HTMLButtonElement | null = null;
+  let shutterBtnEl: HTMLButtonElement | null = null;
+  let flipBtnEl: HTMLButtonElement | null = null;
+  let swipeFeedBtnEl: HTMLButtonElement | null = null;
+  let openGridBtnEl: HTMLButtonElement | null = null;
+
   let composeBox: HTMLElement | null = null;
   let composeImg: HTMLImageElement | null = null;
   let composeCaptionOverlay: HTMLElement | null = null;
@@ -139,7 +188,10 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let capCenterBtn: HTMLButtonElement | null = null;
   let capBottomBtn: HTMLButtonElement | null = null;
   let ocrScanBtn: HTMLButtonElement | null = null;
-  const catButtons = new Map<ExpenseCategory, HTMLButtonElement>();
+  let composeCatRow: HTMLElement | null = null;
+  let saveExpenseBtn: HTMLButtonElement | null = null;
+  let downloadPhotoBtn: HTMLButtonElement | null = null;
+  let retakePhotoBtn: HTMLButtonElement | null = null;
 
   let historyPanel: HTMLElement | null = null;
   let viewFeedBtn: HTMLButtonElement | null = null;
@@ -154,6 +206,9 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let feedNextBtn: HTMLButtonElement | null = null;
 
   let gridSection: HTMLElement | null = null;
+  let gridMonthPrevBtn: HTMLButtonElement | null = null;
+  let gridMonthNextBtn: HTMLButtonElement | null = null;
+  let gridBackCalBtnEl: HTMLButtonElement | null = null;
   let gridMonthLabel: HTMLElement | null = null;
   let gridClearFilterBtn: HTMLButtonElement | null = null;
   let gridDateFilterBadge: HTMLElement | null = null;
@@ -166,22 +221,80 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let historyDetailCard: HTMLElement | null = null;
   let historyDetailTitle: HTMLElement | null = null;
   let historyActionsRow: HTMLElement | null = null;
+  let histEditBtnEl: HTMLButtonElement | null = null;
+  let histDownloadBtnEl: HTMLButtonElement | null = null;
+  let histDeleteBtnEl: HTMLButtonElement | null = null;
   let historyEditForm: HTMLElement | null = null;
   let editAmountInput: HTMLInputElement | null = null;
   let editNoteInput: HTMLInputElement | null = null;
   let editCatSelect: HTMLSelectElement | null = null;
   let editCapSelect: HTMLSelectElement | null = null;
+  let editCapCenterOpt: HTMLOptionElement | null = null;
+  let editCapBottomOpt: HTMLOptionElement | null = null;
+  let histEditSaveBtnEl: HTMLButtonElement | null = null;
+  let histEditCancelBtnEl: HTMLButtonElement | null = null;
 
   let summaryHandle: ReturnType<typeof createSummaryView> | null = null;
 
   let settingsPanel: HTMLElement | null = null;
+  const settingsTabButtons = new Map<SettingsSubTab, HTMLButtonElement>();
+  const settingsTabPanes = new Map<SettingsSubTab, HTMLElement>();
+
+  let setLangHeading: HTMLElement | null = null;
+  let langViBtn: HTMLButtonElement | null = null;
+  let langEnBtn: HTMLButtonElement | null = null;
+  let setThemeHeading: HTMLElement | null = null;
   const themeButtons = new Map<ThemeId, HTMLButtonElement>();
+  let setBgHeading: HTMLElement | null = null;
+  let bgUploadBtn: HTMLButtonElement | null = null;
   let bgResetBtn: HTMLButtonElement | null = null;
+  let setCycleHeading: HTMLElement | null = null;
+  let settingsCycleInput: HTMLInputElement | null = null;
+  let settingsCycleSaveBtn: HTMLButtonElement | null = null;
+  let setMarkerHeading: HTMLElement | null = null;
+  const markerButtons = new Map<SpendingMarkerId, HTMLButtonElement>();
+
+  let setCatHeading: HTMLElement | null = null;
+  let catTargetRow: HTMLElement | null = null;
+  let catEditNameInput: HTMLInputElement | null = null;
+  let catEditSaveBtn: HTMLButtonElement | null = null;
+  let catDeleteBtn: HTMLButtonElement | null = null;
+  let setCatIconHeading: HTMLElement | null = null;
+  const catIconButtons = new Map<CategoryIconId, HTMLButtonElement>();
+  let catAddNameInput: HTMLInputElement | null = null;
+  let catAddSubmitBtn: HTMLButtonElement | null = null;
+  let catResetBtn: HTMLButtonElement | null = null;
+
+  let setAiHeading: HTMLElement | null = null;
+  let geminiKeyInput: HTMLInputElement | null = null;
+  let geminiSaveBtn: HTMLButtonElement | null = null;
+  let geminiClearBtn: HTMLButtonElement | null = null;
   let geminiStatusEl: HTMLElement | null = null;
+  let setBackupHeading: HTMLElement | null = null;
+  let backupExportBtn: HTMLButtonElement | null = null;
   let mergeModeBtn: HTMLButtonElement | null = null;
   let replaceModeBtn: HTMLButtonElement | null = null;
+  let backupImportBtn: HTMLButtonElement | null = null;
   let safariToggleBtn: HTMLButtonElement | null = null;
   let safariStepsCard: HTMLElement | null = null;
+  let safariOlEl: HTMLOListElement | null = null;
+
+  const ensureValidUiCategories = (snap: StoreSnapshot): void => {
+    const cats = snap.settings.categories;
+    const validIds = new Set(cats.map((c) => c.id));
+    const fallbackId = cats[0]?.id ?? 'OTHER';
+
+    if (!validIds.has(uiState.selectedCategory)) {
+      uiState.selectedCategory = fallbackId;
+    }
+    if (!validIds.has(uiState.editingCategoryId)) {
+      uiState.editingCategoryId = fallbackId;
+    }
+    if (uiState.filterCategory !== 'ALL' && !validIds.has(uiState.filterCategory)) {
+      uiState.filterCategory = 'ALL';
+      core.setQueryFilters('ALL', uiState.filterTodayOnly);
+    }
+  };
 
   const getSimState = (): SimState => {
     const snap = latestSnapshot;
@@ -191,8 +304,17 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       audio: audio.getState(),
       activeView: uiState.activeView,
       summarySubView: uiState.summarySubView,
-      selectedWeek: snap.selectedWeek,
+      settingsSubTab: uiState.settingsSubTab,
+      language: snap.settings.language,
+      viewedWeekStartDateKey: snap.viewedWeekStartDateKey,
       viewedMonthKey: snap.viewedMonthKey,
+      cycleStartDay: snap.settings.cycleStartDay,
+      redDayMarkMode: uiState.redDayMarkMode,
+      redDaysCount: snap.redDays.length,
+      spendingMarker: snap.settings.spendingMarker,
+      categoriesCount: snap.settings.categories.length,
+      categoryLabels: snap.settings.categories.map((c) => core.getCategoryDisplay(c.id).label),
+      editingCategoryId: uiState.editingCategoryId,
       historyFilterDate: snap.historyFilterDate,
       summaryMoreOpen: uiState.summaryMoreOpen,
       captureStage: uiState.captureStage,
@@ -223,10 +345,11 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     window.__SIM_STATE__ = getSimState();
   };
 
-  const setToast = (messageVi: string): void => {
-    uiState.localToastVi = messageVi;
+  const setToast = (message: string): void => {
+    uiState.localToastVi = message;
+    const t = getUiText(latestSnapshot.settings.language);
     if (toastBannerEl) {
-      toastBannerEl.textContent = messageVi || 'Sẵn sàng chụp khoảnh khắc chi tiêu';
+      toastBannerEl.textContent = message || t.toastReady;
     }
     publishSimState();
   };
@@ -241,8 +364,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         (a, b) => b.createdAt - a.createdAt
       );
     }
+    const { cycleStartDateKey, cycleEndDateKey } = snap.summary.habitStats;
     return snap.expenses
-      .filter((item) => getMonthKeyFromTimestamp(item.createdAt) === snap.viewedMonthKey)
+      .filter((item) => {
+        const key = toLocalDateKey(item.createdAt);
+        return key >= cycleStartDateKey && key <= cycleEndDateKey;
+      })
       .sort((a, b) => b.createdAt - a.createdAt);
   };
 
@@ -265,7 +392,14 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     const rawAmt = amountInput.value;
     const parsed = core.parseAmountInput(rawAmt);
     const compactLabel = parsed.ok ? parsed.compactLabel : '';
-    amountPreviewEl.textContent = parsed.ok ? `= ${parsed.fullLabel}` : 'Nhập vd: 800k';
+
+    if (parsed.ok) {
+      amountPreviewEl.textContent = `= ${parsed.fullLabel}`;
+      amountPreviewEl.classList.remove('is-hidden');
+    } else {
+      amountPreviewEl.textContent = '';
+      amountPreviewEl.classList.add('is-hidden');
+    }
 
     const noteText = noteInput.value.trim();
     composeCaptionOverlay.innerHTML = '';
@@ -292,7 +426,28 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     composeCaptionOverlay.appendChild(holder);
   };
 
+  const renderComposeCategories = (snap: StoreSnapshot): void => {
+    if (!composeCatRow) return;
+    composeCatRow.innerHTML = '';
+    snap.settings.categories.slice(0, 12).forEach((cat, idx) => {
+      const disp = core.getCategoryDisplay(cat.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn is-compact';
+      btn.dataset.key = `CAT_SELECT_${idx}`;
+      btn.textContent = `${disp.icon} ${disp.label}`;
+      btn.classList.toggle('is-active', uiState.selectedCategory === cat.id);
+      btn.addEventListener('click', () => {
+        uiState.selectedCategory = cat.id;
+        renderAll(latestSnapshot);
+      });
+      composeCatRow?.appendChild(btn);
+    });
+  };
+
   const renderHistory = (snap: StoreSnapshot): void => {
+    const lang = snap.settings.language;
+    const t = getUiText(lang);
     const isFeed = uiState.activeView === 'HISTORY_FEED';
     const isGrid = uiState.activeView === 'HISTORY_GRID';
     if (!isFeed && !isGrid) {
@@ -303,32 +458,39 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     viewFeedBtn?.classList.toggle('is-active', isFeed);
     viewGridBtn?.classList.toggle('is-active', isGrid);
+    if (viewFeedBtn) viewFeedBtn.textContent = t.histFeedTab;
+    if (viewGridBtn) viewGridBtn.textContent = t.histGridTab;
     feedSection?.classList.toggle('is-hidden', !isFeed);
     gridSection?.classList.toggle('is-hidden', !isGrid);
 
     if (isFeed) {
       if (gridContainerEl) gridContainerEl.innerHTML = '';
+      if (feedPrevBtn) feedPrevBtn.textContent = `↑ ${t.feedPrev}`;
+      if (feedNextBtn) feedNextBtn.textContent = `↓ ${t.feedNext}`;
+      if (feedEmptyEl) feedEmptyEl.textContent = t.feedEmpty;
+
       const list = getFeedExpenses(snap);
       if (list.length === 0) {
         feedPhotoWrap?.classList.add('is-hidden');
         feedMetaEl?.classList.add('is-hidden');
         feedEmptyEl?.classList.remove('is-hidden');
-        if (feedCounterEl) feedCounterEl.textContent = '0 / 0';
+        if (feedCounterEl) feedCounterEl.textContent = t.feedCounterEmpty;
         if (feedPrevBtn) feedPrevBtn.disabled = true;
         if (feedNextBtn) feedNextBtn.disabled = true;
       } else {
         uiState.feedIndex = Math.min(Math.max(0, uiState.feedIndex), list.length - 1);
         const current = list[uiState.feedIndex]!;
+        const catDisp = core.getCategoryDisplay(current.category);
         feedEmptyEl?.classList.add('is-hidden');
         feedPhotoWrap?.classList.remove('is-hidden');
         feedPhotoWrap?.classList.toggle('is-compact', uiState.isEditingExpense);
         feedMetaEl?.classList.remove('is-hidden');
         if (feedPhotoImg) {
           feedPhotoImg.src = current.bakedImageDataUrl || current.imageDataUrl;
-          feedPhotoImg.alt = `${current.compactAmountLabel} ${current.note}`.trim() || 'Ảnh chi tiêu';
+          feedPhotoImg.alt = `${current.compactAmountLabel} ${current.note}`.trim() || t.appTitle;
         }
         if (feedMetaEl) {
-          feedMetaEl.textContent = `${core.formatFullVnd(current.amount)} · ${CATEGORY_LABELS[current.category]} · ${formatDateTimeVi(current.createdAt)}${current.note ? ` · ${current.note}` : ''}`;
+          feedMetaEl.textContent = `${core.formatFullVnd(current.amount)} · ${catDisp.icon} ${catDisp.label} · ${formatDateTimeShort(current.createdAt)}${current.note ? ` · ${current.note}` : ''}`;
         }
         if (feedCounterEl) feedCounterEl.textContent = `${uiState.feedIndex + 1} / ${list.length}`;
         if (feedPrevBtn) feedPrevBtn.disabled = uiState.feedIndex <= 0;
@@ -338,10 +500,25 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     if (isGrid && gridContainerEl) {
       gridContainerEl.innerHTML = '';
+      if (gridMonthPrevBtn) {
+        gridMonthPrevBtn.setAttribute('aria-label', lang === 'EN' ? 'Previous cycle' : 'Kỳ trước');
+      }
+      if (gridMonthNextBtn) {
+        gridMonthNextBtn.setAttribute('aria-label', lang === 'EN' ? 'Next cycle' : 'Kỳ sau');
+      }
+      if (gridBackCalBtnEl) gridBackCalBtnEl.textContent = t.gridBackCalendar;
+      if (gridClearFilterBtn) gridClearFilterBtn.textContent = t.gridAllMonth;
+      if (gridEmptyEl) gridEmptyEl.textContent = t.gridEmpty;
+      if (gridPagePrevBtn) gridPagePrevBtn.textContent = t.gridPagePrev;
+      if (gridPageNextBtn) gridPageNextBtn.textContent = t.gridPageNext;
+
       const list = getGridExpenses(snap);
       const parts = snap.viewedMonthKey.split('-');
       if (gridMonthLabel) {
-        gridMonthLabel.textContent = `Tháng ${Number.parseInt(parts[1] ?? '1', 10)}/${parts[0] ?? '2026'}`;
+        gridMonthLabel.textContent =
+          snap.settings.cycleStartDay > 1
+            ? snap.summary.habitStats.cycleLabelVi
+            : `${t.monthHeadingPrefix} ${Number.parseInt(parts[1] ?? '1', 10)}/${parts[0] ?? '2026'}`;
       }
 
       const hasDateFilter = snap.historyFilterDate !== null;
@@ -349,7 +526,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       gridDateFilterBadge?.classList.toggle('is-hidden', !hasDateFilter);
       if (gridDateFilterBadge && snap.historyFilterDate) {
         const [, m, d] = snap.historyFilterDate.split('-');
-        gridDateFilterBadge.textContent = `Ngày ${d}/${m}`;
+        gridDateFilterBadge.textContent = `${t.dayLabel} ${d}/${m}`;
       }
 
       const pageSize = 9;
@@ -357,7 +534,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       uiState.gridPage = Math.min(Math.max(0, uiState.gridPage), totalPages - 1);
       const pageItems = list.slice(uiState.gridPage * pageSize, (uiState.gridPage + 1) * pageSize);
 
-      if (gridPageLabel) gridPageLabel.textContent = `Trang ${uiState.gridPage + 1}/${totalPages}`;
+      if (gridPageLabel) {
+        gridPageLabel.textContent =
+          lang === 'EN'
+            ? `Page ${uiState.gridPage + 1}/${totalPages}`
+            : `Trang ${uiState.gridPage + 1}/${totalPages}`;
+      }
       if (gridPagePrevBtn) gridPagePrevBtn.disabled = uiState.gridPage <= 0;
       if (gridPageNextBtn) gridPageNextBtn.disabled = uiState.gridPage >= totalPages - 1;
 
@@ -400,6 +582,31 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       }
     }
 
+    if (editCatSelect) {
+      const currentVal = editCatSelect.value;
+      editCatSelect.innerHTML = '';
+      for (const cat of snap.settings.categories) {
+        const disp = core.getCategoryDisplay(cat.id);
+        const opt = document.createElement('option');
+        opt.value = cat.id;
+        opt.textContent = `${disp.icon} ${disp.label}`;
+        editCatSelect.appendChild(opt);
+      }
+      const hasVal = snap.settings.categories.some((c) => c.id === currentVal);
+      if (hasVal) {
+        editCatSelect.value = currentVal;
+      }
+    }
+    if (editAmountInput) editAmountInput.placeholder = getAmountPlaceholder(lang);
+    if (editNoteInput) editNoteInput.placeholder = t.histEditNotePlaceholder;
+    if (editCapCenterOpt) editCapCenterOpt.textContent = t.capCenter;
+    if (editCapBottomOpt) editCapBottomOpt.textContent = t.capBottom;
+    if (histEditBtnEl) histEditBtnEl.textContent = t.histEdit;
+    if (histDownloadBtnEl) histDownloadBtnEl.textContent = t.histDownload;
+    if (histDeleteBtnEl) histDeleteBtnEl.textContent = t.histDelete;
+    if (histEditSaveBtnEl) histEditSaveBtnEl.textContent = t.histEditSave;
+    if (histEditCancelBtnEl) histEditCancelBtnEl.textContent = t.histEditCancel;
+
     const activeExpense = getActiveHistoryExpense(snap);
     if (!historyDetailCard) return;
     if (!activeExpense) {
@@ -407,19 +614,200 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       return;
     }
 
+    const activeDisp = core.getCategoryDisplay(activeExpense.category);
     historyDetailCard.classList.remove('is-hidden');
     if (historyDetailTitle) {
-      historyDetailTitle.textContent = `${core.formatFullVnd(activeExpense.amount)} · ${CATEGORY_LABELS[activeExpense.category]}${activeExpense.note ? ` · ${activeExpense.note}` : ''}`;
+      historyDetailTitle.textContent = `${core.formatFullVnd(activeExpense.amount)} · ${activeDisp.icon} ${activeDisp.label}${activeExpense.note ? ` · ${activeExpense.note}` : ''}`;
     }
     historyActionsRow?.classList.toggle('is-hidden', uiState.isEditingExpense);
     historyEditForm?.classList.toggle('is-hidden', !uiState.isEditingExpense);
+  };
+
+  const renderSettings = (snap: StoreSnapshot): void => {
+    const lang = snap.settings.language;
+    const t = getUiText(lang);
+
+    const tabLabels: Record<SettingsSubTab, string> = {
+      DISPLAY: t.settingsTabDisplay,
+      CATEGORIES: t.settingsTabCategories,
+      DATA: t.settingsTabData
+    };
+    for (const [tab, btn] of settingsTabButtons.entries()) {
+      const active = uiState.settingsSubTab === tab;
+      btn.textContent = tabLabels[tab];
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    for (const [tab, pane] of settingsTabPanes.entries()) {
+      pane.classList.toggle('is-hidden', uiState.settingsSubTab !== tab);
+    }
+
+    if (setLangHeading) setLangHeading.textContent = t.setLangTitle;
+    if (langViBtn) {
+      langViBtn.textContent = t.langViLabel;
+      langViBtn.classList.toggle('is-active', lang === 'VI');
+    }
+    if (langEnBtn) {
+      langEnBtn.textContent = t.langEnLabel;
+      langEnBtn.classList.toggle('is-active', lang === 'EN');
+    }
+
+    if (setThemeHeading) setThemeHeading.textContent = t.setThemeTitle;
+    for (const [tid, btn] of themeButtons.entries()) {
+      btn.textContent = t.themes[tid];
+      btn.classList.toggle('is-active', snap.settings.theme === tid);
+    }
+
+    if (setBgHeading) setBgHeading.textContent = t.setBgTitle;
+    if (bgUploadBtn) bgUploadBtn.textContent = t.setBgUpload;
+    if (bgResetBtn) {
+      bgResetBtn.textContent = t.setBgReset;
+      bgResetBtn.disabled = !snap.settings.customBgDataUrl;
+    }
+
+    if (setCycleHeading) setCycleHeading.textContent = t.setCycleTitle;
+    if (settingsCycleInput) {
+      settingsCycleInput.placeholder = t.sumCyclePlaceholder;
+      settingsCycleInput.setAttribute('aria-label', t.setCycleTitle);
+      if (document.activeElement !== settingsCycleInput) {
+        settingsCycleInput.value = String(snap.settings.cycleStartDay);
+      }
+    }
+    if (settingsCycleSaveBtn) settingsCycleSaveBtn.textContent = t.sumCycleSave;
+
+    if (setMarkerHeading) setMarkerHeading.textContent = t.setMarkerTitle;
+    for (const [mid, btn] of markerButtons.entries()) {
+      btn.textContent = SPENDING_MARKER_SYMBOLS[mid];
+      btn.classList.toggle('is-active', snap.settings.spendingMarker === mid);
+    }
+
+    if (setCatHeading) setCatHeading.textContent = t.setCatManageTitle;
+    if (catTargetRow) {
+      catTargetRow.innerHTML = '';
+      snap.settings.categories.slice(0, 12).forEach((cat, idx) => {
+        const disp = core.getCategoryDisplay(cat.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-btn is-compact';
+        btn.dataset.key = `CAT_TARGET_${idx}`;
+        btn.textContent = `${disp.icon} ${disp.label}`;
+        btn.classList.toggle('is-active', uiState.editingCategoryId === cat.id);
+        btn.addEventListener('click', () => {
+          uiState.editingCategoryId = cat.id;
+          uiState.categoryIconTarget = 'EDIT';
+          if (catEditNameInput) {
+            catEditNameInput.value = disp.label;
+          }
+          renderAll(latestSnapshot);
+        });
+        catTargetRow?.appendChild(btn);
+      });
+    }
+
+    const editingCat =
+      snap.settings.categories.find((c) => c.id === uiState.editingCategoryId) ??
+      snap.settings.categories[0];
+    const editingDisp = editingCat ? core.getCategoryDisplay(editingCat.id) : null;
+
+    if (catEditNameInput) {
+      catEditNameInput.placeholder = t.setCatEditPlaceholder;
+      catEditNameInput.setAttribute('aria-label', t.setCatEditPlaceholder);
+      if (editingDisp && document.activeElement !== catEditNameInput) {
+        catEditNameInput.value = editingDisp.label;
+      }
+    }
+    if (catEditSaveBtn) catEditSaveBtn.textContent = t.setCatEditSave;
+    if (catDeleteBtn) {
+      catDeleteBtn.textContent = t.setCatDelete;
+      catDeleteBtn.disabled = !editingCat || !editingCat.deletable;
+      catDeleteBtn.title = !editingCat || !editingCat.deletable ? t.catLockedOtherHint : '';
+    }
+
+    if (setCatIconHeading) setCatIconHeading.textContent = t.setCatIconTitle;
+    const highlightedIconId: CategoryIconId =
+      uiState.categoryIconTarget === 'ADD'
+        ? uiState.pendingAddIconId
+        : (editingCat?.iconId ?? uiState.pendingAddIconId);
+    for (const [iconId, btn] of catIconButtons.entries()) {
+      btn.classList.toggle('is-active', highlightedIconId === iconId);
+    }
+
+    if (catAddNameInput) {
+      catAddNameInput.placeholder = t.setCatAddPlaceholder;
+      catAddNameInput.setAttribute('aria-label', t.setCatAddPlaceholder);
+    }
+    if (catAddSubmitBtn) catAddSubmitBtn.textContent = t.setCatAddSubmit;
+    if (catResetBtn) catResetBtn.textContent = t.setCatResetDefaults;
+
+    if (setAiHeading) setAiHeading.textContent = t.setAiTitle;
+    if (geminiKeyInput) {
+      geminiKeyInput.placeholder = t.setAiPlaceholder;
+      geminiKeyInput.setAttribute('aria-label', t.setAiTitle);
+    }
+    if (geminiSaveBtn) geminiSaveBtn.textContent = t.setAiSave;
+    if (geminiClearBtn) geminiClearBtn.textContent = t.setAiClear;
+    if (geminiStatusEl) {
+      const { groqKey, geminiKey } = parseDualApiKeys(snap.settings.geminiApiKey);
+      if (groqKey && geminiKey) {
+        geminiStatusEl.textContent =
+          lang === 'EN'
+            ? 'Dual mode active: Groq + Google (auto fallback).'
+            : 'Đang bật song song: Groq + Google (tự dự phòng).';
+      } else if (groqKey) {
+        geminiStatusEl.textContent =
+          lang === 'EN'
+            ? 'Saved Groq key (~1,000 req/day) — optionally add Google key.'
+            : 'Đã lưu mã Groq (~1.000 lượt/ngày) — có thể dán thêm mã Google.';
+      } else if (geminiKey) {
+        geminiStatusEl.textContent =
+          lang === 'EN'
+            ? 'Saved Google key — add Groq key for parallel OCR.'
+            : 'Đã lưu mã Google — dán thêm mã Groq để chạy song song.';
+      } else {
+        geminiStatusEl.textContent =
+          lang === 'EN'
+            ? 'No API key — get a free key at console.groq.com or aistudio.google.com.'
+            : 'Chưa gắn mã — lấy miễn phí tại console.groq.com hoặc aistudio.google.com.';
+      }
+    }
+
+    if (setBackupHeading) setBackupHeading.textContent = t.setBackupTitle;
+    if (backupExportBtn) backupExportBtn.textContent = t.setBackupExport;
+    if (mergeModeBtn) {
+      mergeModeBtn.textContent = t.setBackupMerge;
+      mergeModeBtn.classList.toggle('is-active', snap.settings.preferBackupMode === 'MERGE');
+    }
+    if (replaceModeBtn) {
+      replaceModeBtn.textContent = t.setBackupReplace;
+      replaceModeBtn.classList.toggle('is-active', snap.settings.preferBackupMode === 'REPLACE');
+    }
+    if (backupImportBtn) backupImportBtn.textContent = t.setBackupImport;
+    if (safariToggleBtn) {
+      safariToggleBtn.textContent = t.setSafariToggle;
+      safariToggleBtn.classList.toggle('is-active', uiState.safariGuideOpen);
+      safariToggleBtn.setAttribute('aria-expanded', uiState.safariGuideOpen ? 'true' : 'false');
+    }
+    safariStepsCard?.classList.toggle('is-hidden', !uiState.safariGuideOpen);
+    if (safariOlEl) {
+      safariOlEl.innerHTML = '';
+      for (const stepText of t.safariSteps) {
+        const li = document.createElement('li');
+        li.textContent = stepText;
+        safariOlEl.appendChild(li);
+      }
+    }
   };
 
   const renderAll = (snap: StoreSnapshot): void => {
     latestSnapshot = snap;
     if (!appStageEl || !phoneShellEl || !lcdScreenEl) return;
 
+    ensureValidUiCategories(snap);
+
+    const lang = snap.settings.language;
+    const t = getUiText(lang);
     const paletteMode = core.getPaletteMode(snap.settings.theme);
+
     appStageEl.dataset.theme = snap.settings.theme;
     appStageEl.dataset.paletteMode = paletteMode;
     document.documentElement.dataset.theme = snap.settings.theme;
@@ -440,17 +828,29 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     );
 
     if (navSummaryBtn) {
-      navSummaryBtn.textContent = `Hôm nay: ${core.formatCompactVnd(snap.summary.totals.day)}`;
+      navSummaryBtn.textContent = `${t.topTodayPrefix} ${core.formatCompactVnd(snap.summary.totals.day)}`;
       navSummaryBtn.classList.toggle('is-active', uiState.activeView === 'SUMMARY');
     }
     navCaptureBtn?.classList.toggle('is-active', uiState.activeView === 'CAPTURE');
     navSettingsBtn?.classList.toggle('is-active', uiState.activeView === 'SETTINGS');
+    themeCycleBtn?.setAttribute('aria-label', t.themeCycleAria);
+    navSettingsBtn?.setAttribute('aria-label', t.settingsAria);
+    guideToggleBtn?.setAttribute('aria-label', t.guideAria);
     guideToggleBtn?.classList.toggle('is-active', uiState.guideOpen);
     guideDockEl?.classList.toggle('is-hidden', !uiState.guideOpen);
 
+    if (guideTitleEl) guideTitleEl.textContent = t.guideTitle;
+    if (guideListEl) {
+      guideListEl.innerHTML = '';
+      for (const tip of t.guideTips) {
+        const li = document.createElement('li');
+        li.textContent = tip;
+        guideListEl.appendChild(li);
+      }
+    }
+
     if (toastBannerEl) {
-      toastBannerEl.textContent =
-        uiState.localToastVi || snap.lastToastVi || 'Chụp nhanh chi tiêu mỗi ngày';
+      toastBannerEl.textContent = uiState.localToastVi || snap.lastToastVi || t.toastReady;
     }
 
     const isCapture = uiState.activeView === 'CAPTURE';
@@ -467,6 +867,29 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     viewfinder?.setTheme(snap.settings.theme);
     viewfinder?.setActive(isCapture && uiState.captureStage === 'VIEWFINDER');
 
+    if (pickGalleryBtnEl) pickGalleryBtnEl.textContent = t.vfLibrary;
+    if (shutterBtnEl) shutterBtnEl.setAttribute('aria-label', t.vfShutterAria);
+    if (flipBtnEl) flipBtnEl.textContent = t.vfFlip;
+    if (swipeFeedBtnEl) swipeFeedBtnEl.textContent = `↑ ${t.vfSwipeFeed}`;
+    if (openGridBtnEl) openGridBtnEl.textContent = `▦ ${t.vfOpenGrid}`;
+
+    if (capCenterBtn) capCenterBtn.textContent = t.capCenter;
+    if (capBottomBtn) capBottomBtn.textContent = t.capBottom;
+    if (ocrScanBtn && !ocrScanBtn.disabled) {
+      ocrScanBtn.textContent = `✨ ${t.ocrScan}`;
+    }
+    if (amountInput) {
+      amountInput.placeholder = getAmountPlaceholder(lang);
+      amountInput.setAttribute('aria-label', getAmountPlaceholder(lang));
+    }
+    if (noteInput) {
+      noteInput.placeholder = t.notePlaceholder;
+      noteInput.setAttribute('aria-label', t.notePlaceholder);
+    }
+    if (saveExpenseBtn) saveExpenseBtn.textContent = t.saveExpense;
+    if (downloadPhotoBtn) downloadPhotoBtn.textContent = t.downloadPhoto;
+    if (retakePhotoBtn) retakePhotoBtn.textContent = t.retakePhoto;
+
     if (isCapture) {
       const isVf = uiState.captureStage === 'VIEWFINDER';
       viewfinderBox?.classList.toggle('is-hidden', !isVf);
@@ -475,9 +898,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         composeImg.src = uiState.draftImageDataUrl;
         capCenterBtn?.classList.toggle('is-active', uiState.captionPosition === 'CENTER');
         capBottomBtn?.classList.toggle('is-active', uiState.captionPosition === 'BOTTOM');
-        for (const [cat, btn] of catButtons.entries()) {
-          btn.classList.toggle('is-active', uiState.selectedCategory === cat);
-        }
+        renderComposeCategories(snap);
         updateComposePreview();
       }
     }
@@ -489,21 +910,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     }
 
     if (isSettings) {
-      for (const [tid, btn] of themeButtons.entries()) {
-        btn.classList.toggle('is-active', snap.settings.theme === tid);
-      }
-      if (bgResetBtn) {
-        bgResetBtn.disabled = !snap.settings.customBgDataUrl;
-      }
-      if (geminiStatusEl) {
-        geminiStatusEl.textContent = snap.settings.geminiApiKey
-          ? 'Đã lưu mã Gemini trên máy (ẩn).'
-          : 'Chưa gắn mã — dùng nhập tay khi ngoại tuyến.';
-      }
-      mergeModeBtn?.classList.toggle('is-active', snap.settings.preferBackupMode === 'MERGE');
-      replaceModeBtn?.classList.toggle('is-active', snap.settings.preferBackupMode === 'REPLACE');
-      safariStepsCard?.classList.toggle('is-hidden', !uiState.safariGuideOpen);
-      safariToggleBtn?.classList.toggle('is-active', uiState.safariGuideOpen);
+      renderSettings(snap);
     }
 
     publishSimState();
@@ -533,14 +940,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     navCap.type = 'button';
     navCap.className = 'pill-btn';
     navCap.dataset.key = 'NAV_CAPTURE';
-    navCap.textContent = '📷 MaiLocket';
+    navCap.textContent = '📷 SnapChi';
     navCaptureBtn = navCap;
 
     const navSum = document.createElement('button');
     navSum.type = 'button';
     navSum.className = 'pill-btn';
     navSum.dataset.key = 'NAV_SUMMARY';
-    navSum.textContent = 'Hôm nay: 0đ';
     navSummaryBtn = navSum;
 
     const topActions = document.createElement('div');
@@ -550,14 +956,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     themeBtn.type = 'button';
     themeBtn.className = 'icon-btn';
     themeBtn.dataset.key = 'THEME_CYCLE';
-    themeBtn.setAttribute('aria-label', 'Đổi bảng màu nhanh');
     themeBtn.textContent = '🎨';
+    themeCycleBtn = themeBtn;
 
     const setBtn = document.createElement('button');
     setBtn.type = 'button';
     setBtn.className = 'icon-btn';
     setBtn.dataset.key = 'NAV_SETTINGS';
-    setBtn.setAttribute('aria-label', 'Cài đặt');
     setBtn.textContent = '⚙';
     navSettingsBtn = setBtn;
 
@@ -565,7 +970,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     guideBtn.type = 'button';
     guideBtn.className = 'icon-btn';
     guideBtn.dataset.key = 'GUIDE_TOGGLE';
-    guideBtn.setAttribute('aria-label', 'Mẹo hướng dẫn nhanh');
     guideBtn.textContent = '?';
     guideToggleBtn = guideBtn;
 
@@ -580,7 +984,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const capPanel = document.createElement('section');
     capPanel.className = 'view-panel';
-    capPanel.setAttribute('aria-label', 'Chụp và ghi chi tiêu');
+    capPanel.setAttribute('aria-label', 'Capture');
     capturePanel = capPanel;
 
     const vfBox = document.createElement('div');
@@ -592,7 +996,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const canvas = document.createElement('canvas');
     canvas.dataset.testid = 'camera-canvas';
-    canvas.setAttribute('aria-label', 'Khung ngắm máy ảnh');
+    canvas.setAttribute('aria-label', 'Viewfinder');
     vfFrame.appendChild(canvas);
 
     const shutterRow = document.createElement('div');
@@ -602,13 +1006,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     pickGalleryBtn.type = 'button';
     pickGalleryBtn.className = 'shutter-side-btn';
     pickGalleryBtn.dataset.key = 'PICK_GALLERY';
-    pickGalleryBtn.textContent = 'Thư viện';
+    pickGalleryBtnEl = pickGalleryBtn;
 
     const shutterBtn = document.createElement('button');
     shutterBtn.type = 'button';
     shutterBtn.className = 'shutter-btn';
     shutterBtn.dataset.key = 'SHUTTER_CAPTURE';
-    shutterBtn.setAttribute('aria-label', 'Chụp ảnh chi tiêu');
+    shutterBtnEl = shutterBtn;
     const shutterCore = document.createElement('span');
     shutterCore.className = 'shutter-btn-core';
     shutterBtn.appendChild(shutterCore);
@@ -617,7 +1021,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     flipBtn.type = 'button';
     flipBtn.className = 'shutter-side-btn';
     flipBtn.dataset.key = 'CAMERA_FLIP';
-    flipBtn.textContent = 'Đổi cam';
+    flipBtnEl = flipBtn;
 
     shutterRow.append(pickGalleryBtn, shutterBtn, flipBtn);
 
@@ -628,13 +1032,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     swipeFeedBtn.type = 'button';
     swipeFeedBtn.className = 'pill-btn';
     swipeFeedBtn.dataset.key = 'SWIPE_FEED';
-    swipeFeedBtn.textContent = '↑ Vuốt lên xem nhật ký';
+    swipeFeedBtnEl = swipeFeedBtn;
 
     const openGridBtn = document.createElement('button');
     openGridBtn.type = 'button';
     openGridBtn.className = 'pill-btn';
     openGridBtn.dataset.key = 'OPEN_GRID';
-    openGridBtn.textContent = '▦ Lưới';
+    openGridBtnEl = openGridBtn;
 
     bottomStrip.append(swipeFeedBtn, openGridBtn);
     vfBox.append(vfFrame, shutterRow, bottomStrip);
@@ -646,7 +1050,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     const cmpFrame = document.createElement('div');
     cmpFrame.className = 'squircle-frame compose-frame';
     const cmpImg = document.createElement('img');
-    cmpImg.alt = 'Ảnh vừa chụp';
+    cmpImg.alt = 'Captured photo';
     composeImg = cmpImg;
     const cmpOverlay = document.createElement('div');
     cmpOverlay.className = 'compose-caption-overlay';
@@ -662,24 +1066,21 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const cCenterBtn = document.createElement('button');
     cCenterBtn.type = 'button';
-    cCenterBtn.className = 'chip-btn is-active';
+    cCenterBtn.className = 'chip-btn is-compact is-active';
     cCenterBtn.dataset.key = 'CAPTION_POS_CENTER';
-    cCenterBtn.textContent = 'Giữa ảnh';
     capCenterBtn = cCenterBtn;
 
     const cBottomBtn = document.createElement('button');
     cBottomBtn.type = 'button';
-    cBottomBtn.className = 'chip-btn';
+    cBottomBtn.className = 'chip-btn is-compact';
     cBottomBtn.dataset.key = 'CAPTION_POS_BOTTOM';
-    cBottomBtn.textContent = 'Góc dưới';
     capBottomBtn = cBottomBtn;
 
     const ocrBtn = document.createElement('button');
     ocrBtn.type = 'button';
-    ocrBtn.className = 'chip-btn';
+    ocrBtn.className = 'chip-btn is-compact';
     ocrBtn.style.marginLeft = 'auto';
     ocrBtn.dataset.key = 'OCR_SCAN';
-    ocrBtn.textContent = '✨ Đọc hóa đơn';
     ocrScanBtn = ocrBtn;
 
     posAndOcrRow.append(cCenterBtn, cBottomBtn, ocrBtn);
@@ -690,13 +1091,10 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     amtInput.type = 'text';
     amtInput.className = 'text-input';
     amtInput.dataset.key = 'AMOUNT_INPUT';
-    amtInput.placeholder = 'Số tiền (vd: 800k, 1.2tr)';
-    amtInput.setAttribute('aria-label', 'Số tiền chi tiêu');
     amountInput = amtInput;
 
     const amtPrev = document.createElement('span');
-    amtPrev.className = 'amount-preview-tag';
-    amtPrev.textContent = 'Nhập vd: 800k';
+    amtPrev.className = 'amount-preview-tag is-hidden';
     amountPreviewEl = amtPrev;
     amtRow.append(amtInput, amtPrev);
 
@@ -705,38 +1103,17 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     ntInput.className = 'text-input';
     ntInput.dataset.key = 'NOTE_INPUT';
     ntInput.maxLength = 60;
-    ntInput.placeholder = 'Ghi chú (vd: Bún bò, Trà sữa...)';
-    ntInput.setAttribute('aria-label', 'Ghi chú chi tiêu');
     noteInput = ntInput;
 
     const catRow = document.createElement('div');
     catRow.className = 'row-wrap';
-    const catDefs: Array<{ cat: ExpenseCategory; key: string; label: string }> = [
-      { cat: 'FOOD', key: 'CAT_FOOD', label: 'Ăn uống' },
-      { cat: 'SHOPPING', key: 'CAT_SHOPPING', label: 'Mua sắm' },
-      { cat: 'TRANSPORT', key: 'CAT_TRANSPORT', label: 'Đi lại' },
-      { cat: 'BUBBLE_TEA', key: 'CAT_BUBBLE_TEA', label: 'Trà sữa' },
-      { cat: 'OTHER', key: 'CAT_OTHER', label: 'Khác' }
-    ];
-    for (const def of catDefs) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip-btn';
-      btn.dataset.key = def.key;
-      btn.textContent = def.label;
-      btn.addEventListener('click', () => {
-        uiState.selectedCategory = def.cat;
-        renderAll(latestSnapshot);
-      });
-      catRow.appendChild(btn);
-      catButtons.set(def.cat, btn);
-    }
+    composeCatRow = catRow;
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'primary-btn';
     saveBtn.dataset.key = 'SAVE_EXPENSE';
-    saveBtn.textContent = 'Lưu chi tiêu';
+    saveExpenseBtn = saveBtn;
 
     const secActRow = document.createElement('div');
     secActRow.className = 'row-inline';
@@ -744,13 +1121,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     dlBtn.type = 'button';
     dlBtn.className = 'secondary-btn';
     dlBtn.dataset.key = 'DOWNLOAD_PHOTO';
-    dlBtn.textContent = 'Lưu ảnh về máy';
+    downloadPhotoBtn = dlBtn;
 
     const retakeBtn = document.createElement('button');
     retakeBtn.type = 'button';
     retakeBtn.className = 'secondary-btn';
     retakeBtn.dataset.key = 'RETAKE_PHOTO';
-    retakeBtn.textContent = 'Chụp lại';
+    retakePhotoBtn = retakeBtn;
 
     secActRow.append(dlBtn, retakeBtn);
     cmpControls.append(posAndOcrRow, amtRow, ntInput, catRow, saveBtn, secActRow);
@@ -759,7 +1136,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const histPanel = document.createElement('section');
     histPanel.className = 'view-panel is-hidden';
-    histPanel.setAttribute('aria-label', 'Nhật ký ảnh chi tiêu');
+    histPanel.setAttribute('aria-label', 'History');
     historyPanel = histPanel;
 
     const histModeBar = document.createElement('div');
@@ -768,14 +1145,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     vFeedBtn.type = 'button';
     vFeedBtn.className = 'seg-btn';
     vFeedBtn.dataset.key = 'VIEW_MODE_FEED';
-    vFeedBtn.textContent = 'Dòng thời gian';
     viewFeedBtn = vFeedBtn;
 
     const vGridBtn = document.createElement('button');
     vGridBtn.type = 'button';
     vGridBtn.className = 'seg-btn';
     vGridBtn.dataset.key = 'VIEW_MODE_GRID';
-    vGridBtn.textContent = 'Lưới tháng';
     viewGridBtn = vGridBtn;
 
     histModeBar.append(vFeedBtn, vGridBtn);
@@ -788,7 +1163,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     fPhotoWrap.className = 'squircle-frame feed-photo-box';
     feedPhotoWrap = fPhotoWrap;
     const fPhotoImg = document.createElement('img');
-    fPhotoImg.alt = 'Ảnh nhật ký chi tiêu';
+    fPhotoImg.alt = 'Expense photo';
     feedPhotoImg = fPhotoImg;
     fPhotoWrap.appendChild(fPhotoImg);
 
@@ -799,7 +1174,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const fEmpty = document.createElement('div');
     fEmpty.className = 'empty-card is-hidden';
-    fEmpty.textContent = 'Chưa có ảnh chi tiêu nào. Hãy quay lại chụp tấm đầu tiên!';
     feedEmptyEl = fEmpty;
 
     const fNavRow = document.createElement('div');
@@ -808,7 +1182,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     fPrev.type = 'button';
     fPrev.className = 'secondary-btn';
     fPrev.dataset.key = 'FEED_PREV';
-    fPrev.textContent = '↑ Ảnh mới hơn';
     feedPrevBtn = fPrev;
 
     const fCount = document.createElement('span');
@@ -821,7 +1194,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     fNext.type = 'button';
     fNext.className = 'secondary-btn';
     fNext.dataset.key = 'FEED_NEXT';
-    fNext.textContent = '↓ Ảnh cũ hơn';
     feedNextBtn = fNext;
 
     fNavRow.append(fPrev, fCount, fNext);
@@ -837,8 +1209,8 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     gmPrev.type = 'button';
     gmPrev.className = 'icon-btn';
     gmPrev.dataset.key = 'HISTORY_MONTH_PREV';
-    gmPrev.setAttribute('aria-label', 'Tháng trước');
     gmPrev.textContent = '‹';
+    gridMonthPrevBtn = gmPrev;
 
     const gmLabel = document.createElement('span');
     gmLabel.className = 'mini-meta';
@@ -850,14 +1222,14 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     gmNext.type = 'button';
     gmNext.className = 'icon-btn';
     gmNext.dataset.key = 'HISTORY_MONTH_NEXT';
-    gmNext.setAttribute('aria-label', 'Tháng sau');
     gmNext.textContent = '›';
+    gridMonthNextBtn = gmNext;
 
     const gBackCalBtn = document.createElement('button');
     gBackCalBtn.type = 'button';
     gBackCalBtn.className = 'chip-btn';
     gBackCalBtn.dataset.key = 'HISTORY_BACK_CALENDAR';
-    gBackCalBtn.textContent = 'Về lịch ♥';
+    gridBackCalBtnEl = gBackCalBtn;
 
     gMonthBar.append(gmPrev, gmLabel, gmNext, gBackCalBtn);
 
@@ -871,7 +1243,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     gClearBtn.type = 'button';
     gClearBtn.className = 'chip-btn is-hidden';
     gClearBtn.dataset.key = 'HISTORY_CLEAR_DATE_FILTER';
-    gClearBtn.textContent = 'Xem cả tháng';
     gridClearFilterBtn = gClearBtn;
     gFilterBar.append(gFilterBadge, gClearBtn);
 
@@ -881,7 +1252,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const gEmpty = document.createElement('div');
     gEmpty.className = 'empty-card is-hidden';
-    gEmpty.textContent = 'Chưa có ảnh chi tiêu nào trong mục này.';
     gridEmptyEl = gEmpty;
 
     const gPageRow = document.createElement('div');
@@ -890,7 +1260,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     gpPrev.type = 'button';
     gpPrev.className = 'secondary-btn';
     gpPrev.dataset.key = 'GRID_PAGE_PREV';
-    gpPrev.textContent = 'Trang trước';
     gridPagePrevBtn = gpPrev;
 
     const gpLabel = document.createElement('span');
@@ -903,7 +1272,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     gpNext.type = 'button';
     gpNext.className = 'secondary-btn';
     gpNext.dataset.key = 'GRID_PAGE_NEXT';
-    gpNext.textContent = 'Trang sau';
     gridPageNextBtn = gpNext;
 
     gPageRow.append(gpPrev, gpLabel, gpNext);
@@ -926,19 +1294,19 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     hEditBtn.type = 'button';
     hEditBtn.className = 'secondary-btn';
     hEditBtn.dataset.key = 'HISTORY_EDIT';
-    hEditBtn.textContent = 'Sửa';
+    histEditBtnEl = hEditBtn;
 
     const hDlBtn = document.createElement('button');
     hDlBtn.type = 'button';
     hDlBtn.className = 'secondary-btn';
     hDlBtn.dataset.key = 'HISTORY_DOWNLOAD';
-    hDlBtn.textContent = 'Tải ảnh';
+    histDownloadBtnEl = hDlBtn;
 
     const hDelBtn = document.createElement('button');
     hDelBtn.type = 'button';
     hDelBtn.className = 'danger-btn';
     hDelBtn.dataset.key = 'HISTORY_DELETE';
-    hDelBtn.textContent = 'Xóa';
+    histDeleteBtnEl = hDelBtn;
 
     hActRow.append(hEditBtn, hDlBtn, hDelBtn);
 
@@ -952,8 +1320,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     eAmt.type = 'text';
     eAmt.className = 'text-input';
     eAmt.dataset.testid = 'edit-amount-input';
-    eAmt.placeholder = 'Số tiền mới (vd: 250k)';
-    eAmt.setAttribute('aria-label', 'Sửa số tiền');
+    eAmt.setAttribute('aria-label', 'Edit amount');
     editAmountInput = eAmt;
 
     const eNote = document.createElement('input');
@@ -961,8 +1328,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     eNote.className = 'text-input';
     eNote.dataset.testid = 'edit-note-input';
     eNote.maxLength = 60;
-    eNote.placeholder = 'Sửa ghi chú';
-    eNote.setAttribute('aria-label', 'Sửa ghi chú');
+    eNote.setAttribute('aria-label', 'Edit note');
     editNoteInput = eNote;
     eRow1.append(eAmt, eNote);
 
@@ -971,25 +1337,19 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     const eCat = document.createElement('select');
     eCat.className = 'text-input';
     eCat.dataset.testid = 'edit-category-select';
-    eCat.setAttribute('aria-label', 'Sửa nhóm chi tiêu');
-    for (const [val, label] of Object.entries(CATEGORY_LABELS)) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = label;
-      eCat.appendChild(opt);
-    }
+    eCat.setAttribute('aria-label', 'Edit category');
     editCatSelect = eCat;
 
     const eCap = document.createElement('select');
     eCap.className = 'text-input';
     eCap.dataset.testid = 'edit-caption-pos-select';
-    eCap.setAttribute('aria-label', 'Sửa vị trí chữ');
+    eCap.setAttribute('aria-label', 'Edit caption position');
     const optC = document.createElement('option');
     optC.value = 'CENTER';
-    optC.textContent = 'Giữa ảnh';
+    editCapCenterOpt = optC;
     const optB = document.createElement('option');
     optB.value = 'BOTTOM';
-    optB.textContent = 'Góc dưới';
+    editCapBottomOpt = optB;
     eCap.append(optC, optB);
     editCapSelect = eCap;
     eRow2.append(eCat, eCap);
@@ -1000,13 +1360,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     eSave.type = 'button';
     eSave.className = 'chip-btn is-active';
     eSave.dataset.key = 'HISTORY_EDIT_SAVE';
-    eSave.textContent = 'Lưu sửa';
+    histEditSaveBtnEl = eSave;
 
     const eCancel = document.createElement('button');
     eCancel.type = 'button';
     eCancel.className = 'secondary-btn';
     eCancel.dataset.key = 'HISTORY_EDIT_CANCEL';
-    eCancel.textContent = 'Hủy';
+    histEditCancelBtnEl = eCancel;
     eRow3.append(eSave, eCancel);
 
     hForm.append(eRow1, eRow2, eRow3);
@@ -1023,6 +1383,9 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       get mottoEditorOpen() {
         return uiState.mottoEditorOpen;
       },
+      get redDayMarkMode() {
+        return uiState.redDayMarkMode;
+      },
       get filterCategory() {
         return uiState.filterCategory;
       },
@@ -1031,6 +1394,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       },
       onSubViewChange(next) {
         uiState.summarySubView = next;
+        uiState.summaryMoreOpen = false;
         renderAll(latestSnapshot);
       },
       onToggleMore() {
@@ -1040,6 +1404,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       onToggleMottoEditor(open) {
         uiState.mottoEditorOpen = open ?? !uiState.mottoEditorOpen;
         renderAll(latestSnapshot);
+      },
+      onToggleRedDayMode() {
+        uiState.redDayMarkMode = !uiState.redDayMarkMode;
+        renderAll(latestSnapshot);
+      },
+      onToggleRedDay(dateKey) {
+        void core.toggleRedDay(dateKey);
       },
       onSelectHeartDay(dateKey) {
         core.setHistoryFilterDate(dateKey);
@@ -1066,22 +1437,71 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const setPanel = document.createElement('section');
     setPanel.className = 'view-panel is-hidden';
-    setPanel.setAttribute('aria-label', 'Cài đặt và sao lưu');
+    setPanel.setAttribute('aria-label', 'Settings');
     settingsPanel = setPanel;
+
+    const setTabBar = document.createElement('div');
+    setTabBar.className = 'segmented-bar is-3col';
+    setTabBar.setAttribute('role', 'tablist');
+
+    const setTabSpecs: Array<{ tab: SettingsSubTab; key: string }> = [
+      { tab: 'DISPLAY', key: 'SETTINGS_TAB_DISPLAY' },
+      { tab: 'CATEGORIES', key: 'SETTINGS_TAB_CATEGORIES' },
+      { tab: 'DATA', key: 'SETTINGS_TAB_DATA' }
+    ];
+    for (const spec of setTabSpecs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'seg-btn';
+      btn.dataset.key = spec.key;
+      btn.setAttribute('role', 'tab');
+      btn.addEventListener('click', () => {
+        uiState.settingsSubTab = spec.tab;
+        renderAll(latestSnapshot);
+      });
+      setTabBar.appendChild(btn);
+      settingsTabButtons.set(spec.tab, btn);
+    }
+
+    const displayPane = document.createElement('div');
+    displayPane.className = 'settings-tab-pane';
+    settingsTabPanes.set('DISPLAY', displayPane);
+
+    const langCard = document.createElement('div');
+    langCard.className = 'surface-card settings-group';
+    const lHeading = document.createElement('h2');
+    lHeading.className = 'section-title';
+    setLangHeading = lHeading;
+    const langRow = document.createElement('div');
+    langRow.className = 'row-inline';
+
+    const lVi = document.createElement('button');
+    lVi.type = 'button';
+    lVi.className = 'secondary-btn';
+    lVi.dataset.key = 'LANG_VI';
+    langViBtn = lVi;
+
+    const lEn = document.createElement('button');
+    lEn.type = 'button';
+    lEn.className = 'secondary-btn';
+    lEn.dataset.key = 'LANG_EN';
+    langEnBtn = lEn;
+
+    langRow.append(lVi, lEn);
+    langCard.append(lHeading, langRow);
 
     const themeCard = document.createElement('div');
     themeCard.className = 'surface-card settings-group';
     const themeHeading = document.createElement('h2');
     themeHeading.className = 'section-title';
-    themeHeading.textContent = 'Bảng màu giao diện';
+    setThemeHeading = themeHeading;
     const themeRow = document.createElement('div');
     themeRow.className = 'row-wrap';
-    for (const opt of THEME_OPTIONS) {
+    for (const opt of THEME_SPECS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'chip-btn';
+      btn.className = 'chip-btn is-compact';
       btn.dataset.key = opt.key;
-      btn.textContent = opt.label;
       btn.addEventListener('click', () => {
         void core.setTheme(opt.id);
       });
@@ -1094,49 +1514,199 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     bgCard.className = 'surface-card settings-group';
     const bgHeading = document.createElement('h2');
     bgHeading.className = 'section-title';
-    bgHeading.textContent = 'Hình nền riêng';
+    setBgHeading = bgHeading;
     const bgRow = document.createElement('div');
     bgRow.className = 'row-inline';
     const bgUpBtn = document.createElement('button');
     bgUpBtn.type = 'button';
     bgUpBtn.className = 'secondary-btn';
     bgUpBtn.dataset.key = 'BG_UPLOAD';
-    bgUpBtn.textContent = 'Chọn ảnh nền';
+    bgUploadBtn = bgUpBtn;
 
     const bgResBtn = document.createElement('button');
     bgResBtn.type = 'button';
     bgResBtn.className = 'secondary-btn';
     bgResBtn.dataset.key = 'BG_RESET';
-    bgResBtn.textContent = 'Về nền mặc định';
     bgResetBtn = bgResBtn;
     bgRow.append(bgUpBtn, bgResBtn);
     bgCard.append(bgHeading, bgRow);
+
+    const cycleMarkerCard = document.createElement('div');
+    cycleMarkerCard.className = 'surface-card settings-group';
+
+    const cHeading = document.createElement('h2');
+    cHeading.className = 'section-title';
+    setCycleHeading = cHeading;
+
+    const cRow = document.createElement('div');
+    cRow.className = 'row-inline';
+    const sCycleInput = document.createElement('input');
+    sCycleInput.type = 'number';
+    sCycleInput.min = '1';
+    sCycleInput.max = '28';
+    sCycleInput.inputMode = 'numeric';
+    sCycleInput.className = 'text-input';
+    sCycleInput.dataset.key = 'SETTINGS_CYCLE_DAY_INPUT';
+    settingsCycleInput = sCycleInput;
+
+    const sCycleSave = document.createElement('button');
+    sCycleSave.type = 'button';
+    sCycleSave.className = 'chip-btn is-active';
+    sCycleSave.dataset.key = 'SETTINGS_CYCLE_DAY_SAVE';
+    settingsCycleSaveBtn = sCycleSave;
+    cRow.append(sCycleInput, sCycleSave);
+
+    const mHeading = document.createElement('h2');
+    mHeading.className = 'section-title';
+    mHeading.style.marginTop = '3px';
+    setMarkerHeading = mHeading;
+
+    const mRow = document.createElement('div');
+    mRow.className = 'row-wrap';
+    for (const ms of MARKER_SPECS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn';
+      btn.dataset.key = ms.key;
+      btn.setAttribute('aria-label', `Marker ${ms.id}`);
+      btn.textContent = SPENDING_MARKER_SYMBOLS[ms.id];
+      btn.addEventListener('click', () => {
+        void core.setSpendingMarker(ms.id);
+      });
+      mRow.appendChild(btn);
+      markerButtons.set(ms.id, btn);
+    }
+    cycleMarkerCard.append(cHeading, cRow, mHeading, mRow);
+    displayPane.append(langCard, themeCard, bgCard, cycleMarkerCard);
+
+    const categoriesPane = document.createElement('div');
+    categoriesPane.className = 'settings-tab-pane is-hidden';
+    settingsTabPanes.set('CATEGORIES', categoriesPane);
+
+    const catManageCard = document.createElement('div');
+    catManageCard.className = 'surface-card settings-group';
+
+    const cmHeading = document.createElement('h2');
+    cmHeading.className = 'section-title';
+    setCatHeading = cmHeading;
+
+    const cTargetRow = document.createElement('div');
+    cTargetRow.className = 'row-wrap';
+    catTargetRow = cTargetRow;
+
+    const cEditRow = document.createElement('div');
+    cEditRow.className = 'row-inline';
+    const cEditInput = document.createElement('input');
+    cEditInput.type = 'text';
+    cEditInput.maxLength = 24;
+    cEditInput.className = 'text-input';
+    cEditInput.dataset.key = 'CAT_EDIT_NAME_INPUT';
+    catEditNameInput = cEditInput;
+
+    const cEditSave = document.createElement('button');
+    cEditSave.type = 'button';
+    cEditSave.className = 'chip-btn is-active';
+    cEditSave.dataset.key = 'CAT_EDIT_SAVE';
+    catEditSaveBtn = cEditSave;
+
+    const cDelete = document.createElement('button');
+    cDelete.type = 'button';
+    cDelete.className = 'danger-btn';
+    cDelete.dataset.key = 'CAT_DELETE';
+    catDeleteBtn = cDelete;
+
+    cEditRow.append(cEditInput, cEditSave, cDelete);
+
+    const ciHeading = document.createElement('div');
+    ciHeading.className = 'mini-meta';
+    setCatIconHeading = ciHeading;
+
+    const ciGrid = document.createElement('div');
+    ciGrid.className = 'cat-icon-grid';
+    for (const ic of CATEGORY_ICON_SPECS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cat-icon-btn';
+      btn.dataset.key = ic.key;
+      btn.setAttribute('aria-label', ic.id);
+      btn.textContent = CATEGORY_ICON_SYMBOLS[ic.id];
+      btn.addEventListener('click', () => {
+        const lang = latestSnapshot.settings.language;
+        if (uiState.categoryIconTarget === 'ADD' || (catAddNameInput?.value.trim().length ?? 0) > 0) {
+          uiState.pendingAddIconId = ic.id;
+          renderAll(latestSnapshot);
+        } else {
+          uiState.pendingAddIconId = ic.id;
+          void core.setCategoryIcon(uiState.editingCategoryId, ic.id).then((ok) => {
+            if (ok) {
+              setToast(lang === 'EN' ? 'Updated category icon.' : 'Đã đổi biểu tượng nhóm.');
+            }
+          });
+        }
+      });
+      ciGrid.appendChild(btn);
+      catIconButtons.set(ic.id, btn);
+    }
+
+    catManageCard.append(cmHeading, cTargetRow, cEditRow, ciHeading, ciGrid);
+
+    const catAddCard = document.createElement('div');
+    catAddCard.className = 'surface-card settings-group';
+
+    const cAddRow = document.createElement('div');
+    cAddRow.className = 'row-inline';
+    const cAddInput = document.createElement('input');
+    cAddInput.type = 'text';
+    cAddInput.maxLength = 24;
+    cAddInput.className = 'text-input';
+    cAddInput.dataset.key = 'CAT_ADD_NAME_INPUT';
+    catAddNameInput = cAddInput;
+
+    const cAddBtn = document.createElement('button');
+    cAddBtn.type = 'button';
+    cAddBtn.className = 'chip-btn is-active';
+    cAddBtn.dataset.key = 'CAT_ADD_SUBMIT';
+    catAddSubmitBtn = cAddBtn;
+
+    cAddRow.append(cAddInput, cAddBtn);
+
+    const cResetBtn = document.createElement('button');
+    cResetBtn.type = 'button';
+    cResetBtn.className = 'secondary-btn';
+    cResetBtn.dataset.key = 'CAT_RESET_DEFAULTS';
+    catResetBtn = cResetBtn;
+
+    catAddCard.append(cAddRow, cResetBtn);
+    categoriesPane.append(catManageCard, catAddCard);
+
+    const dataPane = document.createElement('div');
+    dataPane.className = 'settings-tab-pane is-hidden';
+    settingsTabPanes.set('DATA', dataPane);
 
     const geminiCard = document.createElement('div');
     geminiCard.className = 'surface-card settings-group';
     const gemHeading = document.createElement('h2');
     gemHeading.className = 'section-title';
-    gemHeading.textContent = 'Mã Google Gemini (Đọc hóa đơn AI)';
+    setAiHeading = gemHeading;
     const gemRow = document.createElement('div');
     gemRow.className = 'row-inline';
     const gemInput = document.createElement('input');
     gemInput.type = 'password';
     gemInput.className = 'text-input';
     gemInput.dataset.key = 'GEMINI_KEY_INPUT';
-    gemInput.placeholder = 'Dán khóa API Gemini...';
-    gemInput.setAttribute('aria-label', 'Mã Google Gemini');
+    geminiKeyInput = gemInput;
 
     const gemSave = document.createElement('button');
     gemSave.type = 'button';
     gemSave.className = 'chip-btn is-active';
     gemSave.dataset.key = 'GEMINI_KEY_SAVE';
-    gemSave.textContent = 'Lưu mã';
+    geminiSaveBtn = gemSave;
 
     const gemClear = document.createElement('button');
     gemClear.type = 'button';
     gemClear.className = 'chip-btn';
     gemClear.dataset.key = 'GEMINI_KEY_CLEAR';
-    gemClear.textContent = 'Xóa mã';
+    geminiClearBtn = gemClear;
 
     gemRow.append(gemInput, gemSave, gemClear);
     const gemStatus = document.createElement('div');
@@ -1148,13 +1718,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     backupCard.className = 'surface-card settings-group';
     const bkpHeading = document.createElement('h2');
     bkpHeading.className = 'section-title';
-    bkpHeading.textContent = 'Sao lưu & Khôi phục 1 chạm';
+    setBackupHeading = bkpHeading;
 
     const expBtn = document.createElement('button');
     expBtn.type = 'button';
     expBtn.className = 'primary-btn';
     expBtn.dataset.key = 'BACKUP_EXPORT_JSON';
-    expBtn.textContent = 'Xuất sao lưu (.json)';
+    backupExportBtn = expBtn;
 
     const modeRow = document.createElement('div');
     modeRow.className = 'row-inline';
@@ -1162,14 +1732,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     mMerge.type = 'button';
     mMerge.className = 'secondary-btn';
     mMerge.dataset.key = 'BACKUP_IMPORT_MODE_MERGE';
-    mMerge.textContent = 'Gộp thêm';
     mergeModeBtn = mMerge;
 
     const mReplace = document.createElement('button');
     mReplace.type = 'button';
     mReplace.className = 'secondary-btn';
     mReplace.dataset.key = 'BACKUP_IMPORT_MODE_REPLACE';
-    mReplace.textContent = 'Thay thế toàn bộ';
     replaceModeBtn = mReplace;
     modeRow.append(mMerge, mReplace);
 
@@ -1177,7 +1745,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     impBtn.type = 'button';
     impBtn.className = 'secondary-btn';
     impBtn.dataset.key = 'BACKUP_IMPORT_JSON';
-    impBtn.textContent = 'Khôi phục từ file (.json)';
+    backupImportBtn = impBtn;
 
     backupCard.append(bkpHeading, expBtn, modeRow, impBtn);
 
@@ -1187,7 +1755,6 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     safBtn.type = 'button';
     safBtn.className = 'secondary-btn';
     safBtn.dataset.key = 'SAFARI_GUIDE_TOGGLE';
-    safBtn.textContent = 'Cách cài ra màn hình chính iPhone';
     safariToggleBtn = safBtn;
 
     const safSteps = document.createElement('div');
@@ -1195,19 +1762,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     safariStepsCard = safSteps;
     const safOl = document.createElement('ol');
     safOl.className = 'safari-steps';
-    for (const stepText of [
-      'Mở tệp MaiLocket trong Safari trên iPhone.',
-      'Chạm nút Chia sẻ (ô vuông có mũi tên hướng lên).',
-      'Chọn "Thêm vào MH chính" rồi bấm "Thêm".'
-    ]) {
-      const li = document.createElement('li');
-      li.textContent = stepText;
-      safOl.appendChild(li);
-    }
+    safariOlEl = safOl;
     safSteps.appendChild(safOl);
     safCard.append(safBtn, safSteps);
 
-    setPanel.append(themeCard, bgCard, geminiCard, backupCard, safCard);
+    dataPane.append(geminiCard, backupCard, safCard);
+    setPanel.append(setTabBar, displayPane, categoriesPane, dataPane);
 
     const gFileInput = document.createElement('input');
     gFileInput.type = 'file';
@@ -1242,20 +1802,11 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     const guide = document.createElement('aside');
     guide.className = 'guide-dock is-hidden';
-    guide.setAttribute('aria-label', 'Hướng dẫn nhanh MaiLocket');
+    guide.setAttribute('aria-label', 'Quick Tips');
     const guideTitle = document.createElement('h2');
-    guideTitle.textContent = 'Hướng dẫn nhanh MaiLocket';
+    guideTitleEl = guideTitle;
     const guideUl = document.createElement('ul');
-    for (const tip of [
-      'Gõ tiền siêu nhanh: 800k → 800.000 đ, 45.5k → 45.500 đ, 1.2tr → 1.200.000 đ.',
-      'Chạm nút chụp tròn lớn để lưu khoảnh khắc chi tiêu; chọn chữ Giữa ảnh hoặc Góc dưới.',
-      'Mở Tổng kết để xem 4 góc nhìn Hôm nay · Tuần · Tháng · Nhìn lại và chạm từng ngày ♥ để xem ảnh ngày đó.',
-      'Tất cả dữ liệu & ảnh nằm trên máy bạn (IndexedDB), không cần mạng vẫn dùng và xuất sao lưu .json mượt mà.'
-    ]) {
-      const li = document.createElement('li');
-      li.textContent = tip;
-      guideUl.appendChild(li);
-    }
+    guideListEl = guideUl;
     guide.append(guideTitle, guideUl);
     guideDockEl = guide;
 
@@ -1297,23 +1848,31 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       const file = gFileInput.files?.[0];
       gFileInput.value = '';
       if (!file) return;
+      const lang = latestSnapshot.settings.language;
       void cropFileToSquareDataUrl(file)
         .then((squareUrl) => {
           uiState.draftImageDataUrl = squareUrl;
           uiState.captureStage = 'COMPOSE';
           renderAll(latestSnapshot);
-          setToast('Đã chọn ảnh từ thư viện.');
+          setToast(lang === 'EN' ? 'Selected photo from library.' : 'Đã chọn ảnh từ thư viện.');
         })
-        .catch(() => setToast('Không thể đọc ảnh đã chọn.'));
+        .catch(() =>
+          setToast(lang === 'EN' ? 'Could not read selected image.' : 'Không thể đọc ảnh đã chọn.')
+        );
     });
 
     shutterBtn.addEventListener('click', () => {
       if (!viewfinder) return;
+      const lang = latestSnapshot.settings.language;
       uiState.draftImageDataUrl = viewfinder.captureCleanSquare();
       uiState.captureStage = 'COMPOSE';
       audio.playBeep();
       renderAll(latestSnapshot);
-      setToast('Đã chụp ảnh, nhập số tiền và ghi chú.');
+      setToast(
+        lang === 'EN'
+          ? 'Captured photo. Enter amount and note.'
+          : 'Đã chụp ảnh, nhập số tiền và ghi chú.'
+      );
     });
 
     flipBtn.addEventListener('click', () => {
@@ -1352,21 +1911,26 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     ocrBtn.addEventListener('click', () => {
       if (!uiState.draftImageDataUrl || !ocrScanBtn) return;
+      const lang = latestSnapshot.settings.language;
+      const t = getUiText(lang);
       const endpointParam = new URLSearchParams(window.location.search).get('ocrEndpoint');
       ocrScanBtn.disabled = true;
-      ocrScanBtn.textContent = 'Đang đọc...';
+      ocrScanBtn.textContent = t.ocrScanning;
       void core
         .scanReceipt(uiState.draftImageDataUrl, {
           ocrEndpoint: endpointParam,
-          timeoutMs: 1200
+          timeoutMs: endpointParam ? 1200 : 15000
         })
         .then((outcome) => {
           if (outcome.ok) {
             amtInput.value = core.formatCompactVnd(outcome.data.amount);
             ntInput.value = outcome.data.note;
-            uiState.selectedCategory = outcome.data.category;
+            const validCat = latestSnapshot.settings.categories.some(
+              (c) => c.id === outcome.data.category
+            );
+            uiState.selectedCategory = validCat ? outcome.data.category : 'OTHER';
             renderAll(latestSnapshot);
-            setToast('Đã đọc hóa đơn tự động.');
+            setToast(lang === 'EN' ? 'Receipt scanned.' : 'Đã đọc hóa đơn tự động.');
           } else {
             setToast(outcome.messageVi);
           }
@@ -1374,12 +1938,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         .finally(() => {
           if (ocrScanBtn) {
             ocrScanBtn.disabled = false;
-            ocrScanBtn.textContent = '✨ Đọc hóa đơn';
+            ocrScanBtn.textContent = `✨ ${getUiText(latestSnapshot.settings.language).ocrScan}`;
           }
         });
     });
 
     saveBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
       const parsed = core.parseAmountInput(amtInput.value);
       if (!parsed.ok) {
         setToast(parsed.error);
@@ -1407,11 +1972,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
           uiState.captureStage = 'VIEWFINDER';
           uiState.activeView = 'CAPTURE';
           renderAll(core.getSnapshot());
-          setToast(`Đã lưu ${parsed.fullLabel}.`);
+          setToast(lang === 'EN' ? `Saved ${parsed.fullLabel}.` : `Đã lưu ${parsed.fullLabel}.`);
         });
     });
 
     dlBtn.addEventListener('click', () => {
+      const t = getUiText(latestSnapshot.settings.language);
       const parsed = core.parseAmountInput(amtInput.value);
       const compact = parsed.ok ? parsed.compactLabel : '';
       const noteClean = ntInput.value.trim();
@@ -1422,7 +1988,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         uiState.captionPosition
       ).then((baked) => {
         triggerDownload(baked, `mailocket-${Date.now()}.jpg`);
-        setToast('Đã tải ảnh ghép chữ về máy.');
+        setToast(t.toastSavedPhoto);
       });
     });
 
@@ -1511,13 +2077,15 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       if (!target || !editAmountInput || !editNoteInput || !editCatSelect || !editCapSelect) return;
       editAmountInput.value = target.compactAmountLabel;
       editNoteInput.value = target.note;
-      editCatSelect.value = target.category;
+      const validCat = latestSnapshot.settings.categories.some((c) => c.id === target.category);
+      editCatSelect.value = validCat ? target.category : 'OTHER';
       editCapSelect.value = target.captionPosition;
       uiState.isEditingExpense = true;
       renderAll(latestSnapshot);
     });
 
     eSave.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
       const target = getActiveHistoryExpense(latestSnapshot);
       if (!target || !editAmountInput || !editNoteInput || !editCatSelect || !editCapSelect) return;
       const parsed = core.parseAmountInput(editAmountInput.value);
@@ -1526,7 +2094,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         return;
       }
       const nextNote = editNoteInput.value.trim();
-      const nextCat = editCatSelect.value as ExpenseCategory;
+      const nextCat = editCatSelect.value;
       const nextPos = editCapSelect.value as CaptionPosition;
       void bakePhotoWithCaption(target.imageDataUrl, parsed.compactLabel, nextNote, nextPos)
         .then((baked) =>
@@ -1542,7 +2110,9 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         .then(() => {
           uiState.isEditingExpense = false;
           renderAll(core.getSnapshot());
-          setToast(`Đã cập nhật ${parsed.fullLabel}.`);
+          setToast(
+            lang === 'EN' ? `Updated ${parsed.fullLabel}.` : `Đã cập nhật ${parsed.fullLabel}.`
+          );
         });
     });
 
@@ -1552,23 +2122,125 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     });
 
     hDlBtn.addEventListener('click', () => {
+      const t = getUiText(latestSnapshot.settings.language);
       const target = getActiveHistoryExpense(latestSnapshot);
-      if (!target) return;
+      if (!target) {
+        setToast(t.toastNoExpenseSelected);
+        return;
+      }
       triggerDownload(
         target.bakedImageDataUrl || target.imageDataUrl,
         `mailocket-${target.id}.jpg`
       );
-      setToast('Đã tải ảnh chi tiêu.');
+      setToast(t.toastSavedPhoto);
     });
 
     hDelBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
       const target = getActiveHistoryExpense(latestSnapshot);
       if (!target) return;
       void core.deleteExpense(target.id).then(() => {
         uiState.selectedGridExpenseId = null;
         uiState.isEditingExpense = false;
         renderAll(core.getSnapshot());
-        setToast('Đã xóa khoản chi tiêu.');
+        setToast(lang === 'EN' ? 'Deleted expense.' : 'Đã xóa khoản chi tiêu.');
+      });
+    });
+
+    const switchLanguage = (nextLang: AppLanguage): void => {
+      void core.setLanguage(nextLang).then(() => {
+        setToast(getUiText(nextLang).toastReady);
+      });
+    };
+    lVi.addEventListener('click', () => switchLanguage('VI'));
+    lEn.addEventListener('click', () => switchLanguage('EN'));
+
+    sCycleSave.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      const parsed = Number.parseInt(sCycleInput.value.trim(), 10);
+      if (Number.isNaN(parsed)) {
+        setToast(
+          lang === 'EN' ? 'Please enter cycle day 1–28.' : 'Vui lòng nhập ngày đầu kỳ từ 1 đến 28.'
+        );
+        return;
+      }
+      void core.setCycleStartDay(parsed).then((savedDay) => {
+        sCycleInput.value = String(savedDay);
+        setToast(
+          lang === 'EN'
+            ? `Saved cycle start day ${savedDay}.`
+            : `Đã lưu ngày đầu kỳ là ngày ${savedDay}.`
+        );
+      });
+    });
+
+    cEditInput.addEventListener('focus', () => {
+      uiState.categoryIconTarget = 'EDIT';
+    });
+
+    cAddInput.addEventListener('focus', () => {
+      uiState.categoryIconTarget = 'ADD';
+      renderAll(latestSnapshot);
+    });
+    cAddInput.addEventListener('input', () => {
+      uiState.categoryIconTarget = cAddInput.value.trim().length > 0 ? 'ADD' : 'EDIT';
+    });
+
+    cEditSave.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      void core.renameCategory(uiState.editingCategoryId, cEditInput.value).then((res) => {
+        if (res.ok) {
+          setToast(lang === 'EN' ? 'Renamed category.' : 'Đã đổi tên nhóm.');
+        } else {
+          setToast(res.error);
+        }
+      });
+    });
+
+    cDelete.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      void core.deleteCategory(uiState.editingCategoryId).then((res) => {
+        if (res.ok) {
+          uiState.categoryIconTarget = 'EDIT';
+          renderAll(core.getSnapshot());
+          setToast(
+            lang === 'EN'
+              ? `Deleted category (moved ${res.reassignedCount} items to Other).`
+              : `Đã xóa nhóm (chuyển ${res.reassignedCount} khoản về Khác).`
+          );
+        } else {
+          setToast(getUiText(lang).catLockedOtherHint);
+        }
+      });
+    });
+
+    cAddBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      void core.addCategory(cAddInput.value, uiState.pendingAddIconId).then((res) => {
+        if (res.ok) {
+          cAddInput.value = '';
+          uiState.editingCategoryId = res.category.id;
+          uiState.categoryIconTarget = 'EDIT';
+          renderAll(core.getSnapshot());
+          setToast(
+            lang === 'EN'
+              ? `Added category ${res.category.name}.`
+              : `Đã thêm nhóm ${res.category.name}.`
+          );
+        } else {
+          setToast(res.error);
+        }
+      });
+    });
+
+    cResetBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      void core.resetCategoriesToDefault().then(() => {
+        uiState.categoryIconTarget = 'EDIT';
+        renderAll(core.getSnapshot());
+        setToast(
+          lang === 'EN' ? 'Restored 5 default categories.' : 'Đã khôi phục 5 nhóm mặc định.'
+        );
       });
     });
 
@@ -1577,41 +2249,46 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       const file = bFileInput.files?.[0];
       bFileInput.value = '';
       if (!file) return;
+      const t = getUiText(latestSnapshot.settings.language);
       void cropFileToSquareDataUrl(file).then((bgUrl) => {
         void core.setCustomBackground(bgUrl).then(() => {
-          setToast('Đã cập nhật hình nền riêng.');
+          setToast(t.toastSavedBg);
         });
       });
     });
 
     bgResBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
       void core.setCustomBackground(null).then(() => {
-        setToast('Đã khôi phục hình nền mặc định.');
+        setToast(lang === 'EN' ? 'Restored default background.' : 'Đã khôi phục hình nền mặc định.');
       });
     });
 
     gemSave.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
       const val = gemInput.value.trim();
       void core.setGeminiApiKey(val).then(() => {
         gemInput.value = '';
-        setToast('Đã lưu mã Google Gemini trên máy.');
+        setToast(lang === 'EN' ? 'Saved AI key locally.' : 'Đã lưu mã AI trên máy.');
       });
     });
 
     gemClear.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
       void core.setGeminiApiKey('').then(() => {
         gemInput.value = '';
-        setToast('Đã xóa mã Google Gemini.');
+        setToast(lang === 'EN' ? 'Cleared AI key.' : 'Đã xóa mã AI.');
       });
     });
 
     expBtn.addEventListener('click', () => {
+      const t = getUiText(latestSnapshot.settings.language);
       const jsonStr = core.exportBackupJson();
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const blobUrl = URL.createObjectURL(blob);
       const dayTag = new Date(latestSnapshot.simTime).toISOString().slice(0, 10);
       triggerDownload(blobUrl, `mailocket-backup-${dayTag}.json`, true);
-      setToast('Đã xuất tệp sao lưu .json.');
+      setToast(t.toastExportedJson);
     });
 
     mMerge.addEventListener('click', () => {
@@ -1630,8 +2307,18 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       const mode: BackupImportMode = latestSnapshot.settings.preferBackupMode;
       void file.text().then((raw) =>
         core.importBackupJson(raw, mode).then((res) => {
+          const nextSnap = core.getSnapshot();
+          uiState.gridPage = 0;
+          uiState.selectedGridExpenseId = null;
+          ensureValidUiCategories(nextSnap);
+          renderAll(nextSnap);
+          const nextLang = nextSnap.settings.language;
           if (res.importedCount > 0 || res.totalCount >= 0) {
-            setToast(`Đã khôi phục ${res.importedCount} khoản (tổng ${res.totalCount}).`);
+            setToast(
+              nextLang === 'EN'
+                ? `Restored ${res.importedCount} items (total ${res.totalCount}).`
+                : `Đã khôi phục ${res.importedCount} khoản (tổng ${res.totalCount}).`
+            );
           }
         })
       );

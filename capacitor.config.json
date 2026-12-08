@@ -1,0 +1,8 @@
+{
+  "appId": "com.snapchi.app",
+  "appName": "SnapChi",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,9 +1,10 @@
+import { getAmountPlaceholder, getUiText, getWeekdayHeaders } from '../core/i18n';
 import type {
+  AppLanguage,
   ExpenseCategory,
   ExpenseRecord,
   HeartDayCell,
   MailocketCoreApi,
-  MonthWeekIndex,
   StoreSnapshot,
   SummarySubView
 } from '../types';
@@ -12,15 +13,18 @@ interface SummaryUiBindings {
   subView: SummarySubView;
   moreOpen: boolean;
   mottoEditorOpen: boolean;
+  redDayMarkMode: boolean;
   filterCategory: ExpenseCategory | 'ALL';
   filterTodayOnly: boolean;
   onSubViewChange(next: SummarySubView): void;
   onToggleMore(): void;
   onToggleMottoEditor(open?: boolean): void;
+  onToggleRedDayMode(): void;
+  onToggleRedDay(dateKey: string): void;
   onSelectHeartDay(dateKey: string): void;
   onFilterChange(category: ExpenseCategory | 'ALL', todayOnly: boolean): void;
   onSmallWinAdded(): void;
-  onToast(messageVi: string): void;
+  onToast(message: string): void;
 }
 
 interface SummaryViewHandle {
@@ -28,29 +32,37 @@ interface SummaryViewHandle {
   sync(snapshot: StoreSnapshot): void;
 }
 
-const WEEKDAY_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-
-function getLeadingEmptyCells(firstCell: HeartDayCell | undefined): number {
-  if (!firstCell) return 0;
-  const idx = WEEKDAY_HEADERS.indexOf(firstCell.weekdayShortVi);
-  if (idx >= 0) return idx;
-  const d = new Date(`${firstCell.dateKey}T12:00:00`);
-  const day = d.getDay();
-  return day === 0 ? 6 : day - 1;
-}
-
-function formatMonthHeading(monthKey: string, isPastelPink: boolean): string {
-  const parts = monthKey.split('-');
-  const year = parts[0] ?? '2026';
-  const monthNum = Number.parseInt(parts[1] ?? '1', 10);
-  return isPastelPink ? `Tháng ${monthNum}/${year} 🎀` : `Tháng ${monthNum}/${year}`;
+function formatSummaryHeading(
+  snapshot: StoreSnapshot,
+  isPastelPink: boolean,
+  lang: AppLanguage
+): string {
+  const t = getUiText(lang);
+  const { summary } = snapshot;
+  let base: string;
+  if (summary.cycleStartDay > 1) {
+    base = summary.habitStats.cycleLabelVi;
+  } else {
+    const parts = summary.viewedMonthKey.split('-');
+    const year = parts[0] ?? '2026';
+    const monthNum = Number.parseInt(parts[1] ?? '1', 10);
+    base = `${t.monthHeadingPrefix} ${monthNum}/${year}`;
+  }
+  if (isPastelPink && !base.includes('🎀')) {
+    return `${base} 🎀`;
+  }
+  return base;
 }
 
 function createHeartCellButton(
   cell: HeartDayCell,
   core: MailocketCoreApi,
+  lang: AppLanguage,
+  redDayMarkMode: boolean,
+  onToggleRedDay: (dateKey: string) => void,
   onSelect: (dateKey: string) => void
 ): HTMLButtonElement {
+  const t = getUiText(lang);
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'heart-cell';
@@ -64,22 +76,27 @@ function createHeartCellButton(
   if (cell.isToday) {
     btn.classList.add('is-today');
   }
+  if (cell.isRedDay) {
+    btn.classList.add('is-red-day');
+  }
 
   const statusText =
     cell.status === 'EMPTY'
-      ? 'Chưa ghi'
+      ? t.statusEmpty
       : cell.status === 'OVER_DAILY'
-        ? 'Vượt mức ngày'
-        : 'Giữ ví tốt';
-  const amtText = cell.expenseCount > 0 ? core.formatCompactVnd(cell.totalAmount) : '';
+        ? t.statusOverDaily
+        : t.statusKeepWallet;
+  const amtText =
+    cell.expenseCount > 0 ? cell.compactAmountLabel || core.formatCompactVnd(cell.totalAmount) : '';
+  const redSuffix = cell.isRedDay ? `, ${t.statusRedDay}` : '';
   btn.setAttribute(
     'aria-label',
-    `Ngày ${cell.dayOfMonth}: ${amtText || '0đ'}, ${statusText}`
+    `${t.dayLabel} ${cell.dayOfMonth}: ${amtText || '0đ'}, ${statusText}${redSuffix}`
   );
 
   const top = document.createElement('span');
   top.className = 'heart-cell-top';
-  top.textContent = `${cell.dayOfMonth} ${cell.status === 'EMPTY' ? '♡' : '♥'}`;
+  top.textContent = `${cell.dayOfMonth} ${cell.markerSymbol}${cell.isRedDay ? ' ❤️' : ''}`;
   btn.appendChild(top);
 
   if (amtText) {
@@ -89,7 +106,13 @@ function createHeartCellButton(
     btn.appendChild(amt);
   }
 
-  btn.addEventListener('click', () => onSelect(cell.dateKey));
+  btn.addEventListener('click', () => {
+    if (redDayMarkMode) {
+      onToggleRedDay(cell.dateKey);
+    } else {
+      onSelect(cell.dateKey);
+    }
+  });
   return btn;
 }
 
@@ -108,7 +131,6 @@ export function createSummaryView(
   prevMonthBtn.type = 'button';
   prevMonthBtn.className = 'icon-btn';
   prevMonthBtn.dataset.key = 'SUMMARY_MONTH_PREV';
-  prevMonthBtn.setAttribute('aria-label', 'Tháng trước');
   prevMonthBtn.textContent = '‹';
 
   const monthTitle = document.createElement('h2');
@@ -118,14 +140,12 @@ export function createSummaryView(
   nextMonthBtn.type = 'button';
   nextMonthBtn.className = 'icon-btn';
   nextMonthBtn.dataset.key = 'SUMMARY_MONTH_NEXT';
-  nextMonthBtn.setAttribute('aria-label', 'Tháng sau');
   nextMonthBtn.textContent = '›';
 
   const mottoToggleBtn = document.createElement('button');
   mottoToggleBtn.type = 'button';
   mottoToggleBtn.className = 'icon-btn';
   mottoToggleBtn.dataset.key = 'MOTTO_EDIT_TOGGLE';
-  mottoToggleBtn.setAttribute('aria-label', 'Sửa câu nhắn động lực');
   mottoToggleBtn.textContent = '✎';
 
   header.append(prevMonthBtn, monthTitle, nextMonthBtn, mottoToggleBtn);
@@ -143,14 +163,11 @@ export function createSummaryView(
   mottoInput.className = 'text-input';
   mottoInput.dataset.key = 'MOTTO_INPUT';
   mottoInput.maxLength = 80;
-  mottoInput.placeholder = 'Nhập câu nhắn động lực...';
-  mottoInput.setAttribute('aria-label', 'Câu nhắn động lực');
 
   const mottoSaveBtn = document.createElement('button');
   mottoSaveBtn.type = 'button';
   mottoSaveBtn.className = 'chip-btn is-active';
   mottoSaveBtn.dataset.key = 'MOTTO_SAVE';
-  mottoSaveBtn.textContent = 'Lưu';
 
   mottoEditRow.append(mottoInput, mottoSaveBtn);
 
@@ -159,13 +176,10 @@ export function createSummaryView(
   alarmBanner.setAttribute('role', 'alert');
 
   const alarmText = document.createElement('span');
-  alarmText.textContent = 'Đã vượt hạn mức tháng!';
-
   const alarmAckBtn = document.createElement('button');
   alarmAckBtn.type = 'button';
   alarmAckBtn.className = 'danger-btn';
   alarmAckBtn.dataset.key = 'BUDGET_ALARM_ACK';
-  alarmAckBtn.textContent = 'Đã hiểu cảnh báo';
 
   alarmBanner.append(alarmText, alarmAckBtn);
 
@@ -173,11 +187,11 @@ export function createSummaryView(
   tabBar.className = 'segmented-bar is-4col';
   tabBar.setAttribute('role', 'tablist');
 
-  const tabSpecs: Array<{ key: string; sub: SummarySubView; label: string }> = [
-    { key: 'SUMMARY_TAB_TODAY', sub: 'TODAY', label: 'Hôm nay' },
-    { key: 'SUMMARY_TAB_WEEK', sub: 'WEEK', label: 'Tuần' },
-    { key: 'SUMMARY_TAB_MONTH', sub: 'MONTH', label: 'Tháng' },
-    { key: 'SUMMARY_TAB_REVIEW', sub: 'REVIEW', label: 'Nhìn lại' }
+  const tabSpecs: Array<{ key: string; sub: SummarySubView }> = [
+    { key: 'SUMMARY_TAB_TODAY', sub: 'TODAY' },
+    { key: 'SUMMARY_TAB_WEEK', sub: 'WEEK' },
+    { key: 'SUMMARY_TAB_MONTH', sub: 'MONTH' },
+    { key: 'SUMMARY_TAB_REVIEW', sub: 'REVIEW' }
   ];
 
   const tabButtons = new Map<SummarySubView, HTMLButtonElement>();
@@ -187,7 +201,6 @@ export function createSummaryView(
     btn.className = 'seg-btn';
     btn.dataset.key = spec.key;
     btn.setAttribute('role', 'tab');
-    btn.textContent = spec.label;
     btn.addEventListener('click', () => bindings.onSubViewChange(spec.sub));
     tabBar.appendChild(btn);
     tabButtons.set(spec.sub, btn);
@@ -201,7 +214,6 @@ export function createSummaryView(
   const todayHeroLeft = document.createElement('div');
   const todayLabel = document.createElement('div');
   todayLabel.className = 'mini-meta';
-  todayLabel.textContent = 'Tổng chi hôm nay';
   const todayAmountEl = document.createElement('div');
   todayAmountEl.className = 'today-hero-amount';
   todayHeroLeft.append(todayLabel, todayAmountEl);
@@ -214,7 +226,6 @@ export function createSummaryView(
   winsCard.className = 'surface-card';
   const winsTitle = document.createElement('div');
   winsTitle.className = 'mini-meta';
-  winsTitle.textContent = 'Chiến thắng nhỏ hôm nay';
 
   const winsInputRow = document.createElement('div');
   winsInputRow.className = 'row-inline';
@@ -225,14 +236,11 @@ export function createSummaryView(
   smallWinInput.className = 'text-input';
   smallWinInput.dataset.key = 'SMALL_WIN_INPUT';
   smallWinInput.maxLength = 100;
-  smallWinInput.placeholder = 'Ví dụ: Nhịn được ly trà sữa...';
-  smallWinInput.setAttribute('aria-label', 'Chiến thắng nhỏ hôm nay');
 
   const smallWinAddBtn = document.createElement('button');
   smallWinAddBtn.type = 'button';
   smallWinAddBtn.className = 'icon-btn is-active';
   smallWinAddBtn.dataset.key = 'SMALL_WIN_ADD';
-  smallWinAddBtn.setAttribute('aria-label', 'Thêm chiến thắng nhỏ');
   smallWinAddBtn.textContent = '+';
 
   winsInputRow.append(smallWinInput, smallWinAddBtn);
@@ -253,39 +261,47 @@ export function createSummaryView(
   const calendarPanel = document.createElement('div');
   calendarPanel.className = 'surface-card';
 
-  const weekSelectRow = document.createElement('div');
-  weekSelectRow.className = 'segmented-bar is-4col';
-  weekSelectRow.style.marginBottom = '6px';
+  const weekNavRow = document.createElement('div');
+  weekNavRow.className = 'week-nav-row is-hidden';
 
-  const weekButtons = new Map<MonthWeekIndex, HTMLButtonElement>();
-  const weekIndices: MonthWeekIndex[] = [1, 2, 3, 4];
-  for (const idx of weekIndices) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'seg-btn';
-    btn.dataset.key = `WEEK_SELECT_${idx}`;
-    btn.textContent = `Tuần ${idx}`;
-    btn.addEventListener('click', () => core.setSelectedWeek(idx));
-    weekSelectRow.appendChild(btn);
-    weekButtons.set(idx, btn);
-  }
+  const weekPrevBtn = document.createElement('button');
+  weekPrevBtn.type = 'button';
+  weekPrevBtn.className = 'chip-btn is-compact';
+  weekPrevBtn.dataset.key = 'WEEK_PREV';
+
+  const weekTodayBtn = document.createElement('button');
+  weekTodayBtn.type = 'button';
+  weekTodayBtn.className = 'chip-btn is-compact';
+  weekTodayBtn.dataset.key = 'WEEK_TODAY';
+
+  const weekNextBtn = document.createElement('button');
+  weekNextBtn.type = 'button';
+  weekNextBtn.className = 'chip-btn is-compact';
+  weekNextBtn.dataset.key = 'WEEK_NEXT';
+
+  weekNavRow.append(weekPrevBtn, weekTodayBtn, weekNextBtn);
+
+  const calendarToolsRow = document.createElement('div');
+  calendarToolsRow.className = 'calendar-tools-row';
 
   const calendarMetaRow = document.createElement('div');
   calendarMetaRow.className = 'mini-meta';
-  calendarMetaRow.style.marginBottom = '4px';
+  calendarMetaRow.style.flex = '1';
+
+  const redDayToggleBtn = document.createElement('button');
+  redDayToggleBtn.type = 'button';
+  redDayToggleBtn.className = 'chip-btn is-compact';
+  redDayToggleBtn.dataset.key = 'RED_DAY_MODE_TOGGLE';
+
+  calendarToolsRow.append(calendarMetaRow, redDayToggleBtn);
 
   const weekdaysRow = document.createElement('div');
   weekdaysRow.className = 'heart-weekdays';
-  for (const w of WEEKDAY_HEADERS) {
-    const span = document.createElement('span');
-    span.textContent = w;
-    weekdaysRow.appendChild(span);
-  }
 
   const heartGridEl = document.createElement('div');
   heartGridEl.className = 'heart-grid';
 
-  calendarPanel.append(weekSelectRow, calendarMetaRow, weekdaysRow, heartGridEl);
+  calendarPanel.append(weekNavRow, calendarToolsRow, weekdaysRow, heartGridEl);
 
   const reviewPanel = document.createElement('div');
   reviewPanel.className = 'surface-card';
@@ -293,7 +309,6 @@ export function createSummaryView(
   const reviewTitle = document.createElement('div');
   reviewTitle.className = 'mini-meta';
   reviewTitle.style.marginBottom = '5px';
-  reviewTitle.textContent = 'Tổng kết tháng';
 
   const reviewGrid = document.createElement('div');
   reviewGrid.className = 'review-grid-2x2';
@@ -310,10 +325,31 @@ export function createSummaryView(
   moreToggleBtn.type = 'button';
   moreToggleBtn.className = 'secondary-btn';
   moreToggleBtn.dataset.key = 'SUMMARY_MORE_TOGGLE';
-  moreToggleBtn.textContent = 'Quản lý hạn mức & Lọc ▾';
 
   const moreBody = document.createElement('div');
   moreBody.className = 'summary-more-body is-hidden';
+
+  const cycleRow = document.createElement('div');
+  cycleRow.className = 'row-inline';
+
+  const cycleLabel = document.createElement('span');
+  cycleLabel.className = 'mini-meta';
+  cycleLabel.style.whiteSpace = 'nowrap';
+
+  const cycleDayInput = document.createElement('input');
+  cycleDayInput.type = 'number';
+  cycleDayInput.min = '1';
+  cycleDayInput.max = '28';
+  cycleDayInput.inputMode = 'numeric';
+  cycleDayInput.className = 'text-input';
+  cycleDayInput.dataset.key = 'SUMMARY_CYCLE_DAY_INPUT';
+
+  const cycleDaySaveBtn = document.createElement('button');
+  cycleDaySaveBtn.type = 'button';
+  cycleDaySaveBtn.className = 'chip-btn is-active';
+  cycleDaySaveBtn.dataset.key = 'SUMMARY_CYCLE_DAY_SAVE';
+
+  cycleRow.append(cycleLabel, cycleDayInput, cycleDaySaveBtn);
 
   const budgetRow = document.createElement('div');
   budgetRow.className = 'row-inline';
@@ -322,14 +358,11 @@ export function createSummaryView(
   budgetInput.type = 'text';
   budgetInput.className = 'text-input';
   budgetInput.dataset.key = 'BUDGET_INPUT';
-  budgetInput.placeholder = 'Hạn mức tháng (vd: 5tr)';
-  budgetInput.setAttribute('aria-label', 'Hạn mức tháng');
 
   const budgetSaveBtn = document.createElement('button');
   budgetSaveBtn.type = 'button';
   budgetSaveBtn.className = 'chip-btn is-active';
   budgetSaveBtn.dataset.key = 'BUDGET_SAVE';
-  budgetSaveBtn.textContent = 'Đặt hạn mức';
 
   budgetRow.append(budgetInput, budgetSaveBtn);
 
@@ -345,41 +378,10 @@ export function createSummaryView(
   const filterChipsRow = document.createElement('div');
   filterChipsRow.className = 'row-wrap';
 
-  const filterCatSpecs: Array<{ key: string; cat: ExpenseCategory | 'ALL'; label: string }> = [
-    { key: 'FILTER_CAT_ALL', cat: 'ALL', label: 'Tất cả' },
-    { key: 'FILTER_CAT_FOOD', cat: 'FOOD', label: 'Ăn uống' },
-    { key: 'FILTER_CAT_SHOPPING', cat: 'SHOPPING', label: 'Mua sắm' },
-    { key: 'FILTER_CAT_TRANSPORT', cat: 'TRANSPORT', label: 'Đi lại' },
-    { key: 'FILTER_CAT_BUBBLE_TEA', cat: 'BUBBLE_TEA', label: 'Trà sữa' },
-    { key: 'FILTER_CAT_OTHER', cat: 'OTHER', label: 'Khác' }
-  ];
-
-  const filterCatBtns = new Map<ExpenseCategory | 'ALL', HTMLButtonElement>();
-  for (const spec of filterCatSpecs) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'chip-btn';
-    btn.dataset.key = spec.key;
-    btn.textContent = spec.label;
-    btn.addEventListener('click', () => bindings.onFilterChange(spec.cat, bindings.filterTodayOnly));
-    filterChipsRow.appendChild(btn);
-    filterCatBtns.set(spec.cat, btn);
-  }
-
-  const filterTodayBtn = document.createElement('button');
-  filterTodayBtn.type = 'button';
-  filterTodayBtn.className = 'chip-btn';
-  filterTodayBtn.dataset.key = 'FILTER_DATE_TODAY';
-  filterTodayBtn.textContent = 'Chỉ hôm nay';
-  filterTodayBtn.addEventListener('click', () =>
-    bindings.onFilterChange(bindings.filterCategory, !bindings.filterTodayOnly)
-  );
-  filterChipsRow.appendChild(filterTodayBtn);
-
   const filteredLine = document.createElement('div');
   filteredLine.className = 'mini-meta';
 
-  moreBody.append(budgetRow, budgetTrack, budgetStatusLine, filterChipsRow, filteredLine);
+  moreBody.append(cycleRow, budgetRow, budgetTrack, budgetStatusLine, filterChipsRow, filteredLine);
   moreWrap.append(moreToggleBtn, moreBody);
 
   root.append(
@@ -396,6 +398,10 @@ export function createSummaryView(
 
   prevMonthBtn.addEventListener('click', () => core.shiftViewedMonth(-1));
   nextMonthBtn.addEventListener('click', () => core.shiftViewedMonth(1));
+  weekPrevBtn.addEventListener('click', () => core.shiftViewedWeek(-1));
+  weekTodayBtn.addEventListener('click', () => core.resetViewedWeekToToday());
+  weekNextBtn.addEventListener('click', () => core.shiftViewedWeek(1));
+  redDayToggleBtn.addEventListener('click', () => bindings.onToggleRedDayMode());
 
   mottoToggleBtn.addEventListener('click', () => {
     const nextOpen = !bindings.mottoEditorOpen;
@@ -406,42 +412,67 @@ export function createSummaryView(
   });
 
   mottoSaveBtn.addEventListener('click', () => {
-    const raw = mottoInput.value;
-    void core.setMotto(raw).then(() => {
+    const lang = core.getSnapshot().settings.language;
+    void core.setMotto(mottoInput.value).then(() => {
       bindings.onToggleMottoEditor(false);
-      bindings.onToast('Đã lưu câu nhắn động lực.');
+      bindings.onToast(lang === 'EN' ? 'Saved daily motto.' : 'Đã lưu câu nhắn động lực.');
     });
   });
 
   alarmAckBtn.addEventListener('click', () => {
+    const lang = core.getSnapshot().settings.language;
     core.acknowledgeBudgetAlarm();
-    bindings.onToast('Đã xác nhận cảnh báo hạn mức.');
+    bindings.onToast(
+      lang === 'EN' ? 'Acknowledged budget alert.' : 'Đã xác nhận cảnh báo hạn mức.'
+    );
   });
 
-  const handleAddSmallWin = (): void => {
+  smallWinAddBtn.addEventListener('click', () => {
+    const lang = core.getSnapshot().settings.language;
+    const t = getUiText(lang);
     const trimmed = smallWinInput.value.trim();
     if (!trimmed) {
-      bindings.onToast('Hãy nhập một chiến thắng nhỏ trước khi thêm.');
+      bindings.onToast(t.toastSmallWinEmpty);
       return;
     }
     void core.addSmallWin(trimmed).then((item) => {
       if (item.id !== '') {
         smallWinInput.value = '';
         bindings.onSmallWinAdded();
-        bindings.onToast('Đã thêm chiến thắng nhỏ hôm nay.');
+        bindings.onToast(
+          lang === 'EN' ? "Added today's small win." : 'Đã thêm chiến thắng nhỏ hôm nay.'
+        );
       }
     });
-  };
-
-  smallWinAddBtn.addEventListener('click', handleAddSmallWin);
+  });
 
   moreToggleBtn.addEventListener('click', () => bindings.onToggleMore());
 
+  cycleDaySaveBtn.addEventListener('click', () => {
+    const lang = core.getSnapshot().settings.language;
+    const parsed = Number.parseInt(cycleDayInput.value.trim(), 10);
+    if (Number.isNaN(parsed)) {
+      bindings.onToast(
+        lang === 'EN' ? 'Please enter cycle day 1–28.' : 'Vui lòng nhập ngày đầu kỳ từ 1 đến 28.'
+      );
+      return;
+    }
+    void core.setCycleStartDay(parsed).then((savedDay) => {
+      cycleDayInput.value = String(savedDay);
+      bindings.onToast(
+        lang === 'EN'
+          ? `Saved cycle start day ${savedDay}.`
+          : `Đã lưu ngày đầu kỳ là ngày ${savedDay}.`
+      );
+    });
+  });
+
   budgetSaveBtn.addEventListener('click', () => {
+    const lang = core.getSnapshot().settings.language;
     const raw = budgetInput.value.trim();
     if (!raw || raw === '0') {
       void core.setMonthlyBudget(0).then(() => {
-        bindings.onToast('Đã tắt hạn mức tháng.');
+        bindings.onToast(lang === 'EN' ? 'Turned off cycle budget.' : 'Đã tắt hạn mức kỳ.');
       });
       return;
     }
@@ -452,7 +483,11 @@ export function createSummaryView(
     }
     void core.setMonthlyBudget(parsed.amount).then(() => {
       budgetInput.value = parsed.compactLabel;
-      bindings.onToast(`Đã đặt hạn mức tháng ${parsed.fullLabel}.`);
+      bindings.onToast(
+        lang === 'EN'
+          ? `Set cycle budget to ${parsed.fullLabel}.`
+          : `Đã đặt hạn mức kỳ ${parsed.fullLabel}.`
+      );
     });
   });
 
@@ -481,35 +516,61 @@ export function createSummaryView(
     element: root,
     sync(snapshot: StoreSnapshot): void {
       const { summary, settings } = snapshot;
+      const lang = settings.language;
+      const t = getUiText(lang);
       const isPastel = settings.theme === 'PASTEL_PINK';
 
-      monthTitle.textContent = formatMonthHeading(summary.viewedMonthKey, isPastel);
+      root.setAttribute('aria-label', t.sumReviewTitle);
+      prevMonthBtn.setAttribute('aria-label', lang === 'EN' ? 'Previous cycle' : 'Kỳ trước');
+      nextMonthBtn.setAttribute('aria-label', lang === 'EN' ? 'Next cycle' : 'Kỳ sau');
+      mottoToggleBtn.setAttribute('aria-label', t.sumMottoToggleAria);
+
+      monthTitle.textContent = formatSummaryHeading(snapshot, isPastel, lang);
       mottoTextEl.textContent = settings.mottoVi;
+      mottoInput.placeholder = t.sumMottoPlaceholder;
+      mottoInput.setAttribute('aria-label', t.sumMottoToggleAria);
+      mottoSaveBtn.textContent = t.sumMottoSave;
       mottoEditRow.classList.toggle('is-hidden', !bindings.mottoEditorOpen);
 
       const showAlarm = summary.budgetStatus === 'OVER_100' && !snapshot.budgetAlarmAcknowledged;
+      alarmText.textContent = summary.budgetMessageVi;
+      alarmAckBtn.textContent = t.sumAlarmAck;
       alarmBanner.classList.toggle('is-hidden', !showAlarm);
 
+      const tabLabels: Record<SummarySubView, string> = {
+        TODAY: t.sumTabToday,
+        WEEK: t.sumTabWeek,
+        MONTH: t.sumTabMonth,
+        REVIEW: t.sumTabReview
+      };
       for (const [sub, btn] of tabButtons.entries()) {
         const active = bindings.subView === sub;
+        btn.textContent = tabLabels[sub];
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       }
 
-      todayPanel.classList.toggle('is-hidden', bindings.subView !== 'TODAY');
+      const hideTopPanels = bindings.moreOpen;
+      todayPanel.classList.toggle('is-hidden', hideTopPanels || bindings.subView !== 'TODAY');
       const isCal = bindings.subView === 'WEEK' || bindings.subView === 'MONTH';
-      calendarPanel.classList.toggle('is-hidden', !isCal);
-      reviewPanel.classList.toggle('is-hidden', bindings.subView !== 'REVIEW');
+      calendarPanel.classList.toggle('is-hidden', hideTopPanels || !isCal);
+      reviewPanel.classList.toggle('is-hidden', hideTopPanels || bindings.subView !== 'REVIEW');
 
+      todayLabel.textContent = t.sumTodayTotalLabel;
       todayAmountEl.textContent = core.formatFullVnd(summary.totals.day);
-      todayHeroRight.textContent = `Tuần: ${core.formatCompactVnd(summary.totals.week)} · Tháng: ${core.formatCompactVnd(summary.totals.month)}`;
+      todayHeroRight.textContent = `${t.sumTabWeek}: ${core.formatCompactVnd(summary.totals.week)} · ${t.sumTabMonth}: ${core.formatCompactVnd(summary.totals.month)}`;
+
+      winsTitle.textContent = t.sumSmallWinTitle;
+      smallWinInput.placeholder = t.sumSmallWinPlaceholder;
+      smallWinInput.setAttribute('aria-label', t.sumSmallWinTitle);
+      smallWinAddBtn.setAttribute('aria-label', t.sumSmallWinAddAria);
 
       winsListEl.innerHTML = '';
       const visibleWins = summary.todaySmallWins.slice(0, 3);
       if (visibleWins.length === 0) {
         const emptyWin = document.createElement('div');
         emptyWin.className = 'mini-meta';
-        emptyWin.textContent = 'Ghi lại 1 điều tích cực hôm nay nhé.';
+        emptyWin.textContent = t.sumSmallWinEmpty;
         winsListEl.appendChild(emptyWin);
       } else {
         visibleWins.forEach((win, idx) => {
@@ -523,11 +584,16 @@ export function createSummaryView(
           delBtn.type = 'button';
           delBtn.className = 'win-del-btn';
           delBtn.dataset.key = `SMALL_WIN_DELETE_${idx}`;
-          delBtn.setAttribute('aria-label', `Xóa chiến thắng nhỏ ${idx + 1}`);
+          delBtn.setAttribute(
+            'aria-label',
+            lang === 'EN' ? `Delete small win ${idx + 1}` : `Xóa chiến thắng nhỏ ${idx + 1}`
+          );
           delBtn.textContent = '×';
           delBtn.addEventListener('click', () => {
             void core.deleteSmallWin(win.id).then(() => {
-              bindings.onToast('Đã xóa chiến thắng nhỏ.');
+              bindings.onToast(
+                lang === 'EN' ? 'Deleted small win.' : 'Đã xóa chiến thắng nhỏ.'
+              );
             });
           });
 
@@ -541,14 +607,17 @@ export function createSummaryView(
       if (todayExps.length === 0) {
         const emptyExp = document.createElement('div');
         emptyExp.className = 'mini-meta';
-        emptyExp.textContent = 'Hôm nay chưa có khoản chi nào.';
+        emptyExp.textContent = t.sumTodayExpensesEmpty;
         todayExpScroll.appendChild(emptyExp);
       } else {
         for (const item of todayExps) {
           const row = document.createElement('div');
           row.className = 'expense-line';
+          const catDisp = core.getCategoryDisplay(item.category);
           const noteSpan = document.createElement('span');
-          noteSpan.textContent = item.note || 'Khoản chi';
+          noteSpan.textContent = item.note
+            ? `${catDisp.icon} ${catDisp.label} · ${item.note}`
+            : `${catDisp.icon} ${catDisp.label}`;
           const amtSpan = document.createElement('strong');
           amtSpan.textContent = core.formatFullVnd(item.amount);
           row.append(noteSpan, amtSpan);
@@ -557,49 +626,80 @@ export function createSummaryView(
       }
 
       heartGridEl.innerHTML = '';
-      if (isCal) {
-        weekSelectRow.classList.toggle('is-hidden', bindings.subView !== 'WEEK');
+      if (isCal && !hideTopPanels) {
+        weekPrevBtn.textContent = t.sumWeekPrev;
+        weekTodayBtn.textContent = t.sumWeekToday;
+        weekNextBtn.textContent = t.sumWeekNext;
+        weekNavRow.classList.toggle('is-hidden', bindings.subView !== 'WEEK');
+
+        redDayToggleBtn.textContent = bindings.redDayMarkMode
+          ? t.sumRedDayModeOn
+          : t.sumRedDayModeOff;
+        redDayToggleBtn.classList.toggle('is-red-active', bindings.redDayMarkMode);
+        redDayToggleBtn.setAttribute('aria-pressed', bindings.redDayMarkMode ? 'true' : 'false');
+
+        weekdaysRow.innerHTML = '';
+        for (const w of getWeekdayHeaders(lang)) {
+          const span = document.createElement('span');
+          span.textContent = w;
+          weekdaysRow.appendChild(span);
+        }
+
         if (bindings.subView === 'WEEK') {
-          for (const [idx, btn] of weekButtons.entries()) {
-            btn.classList.toggle('is-active', summary.selectedWeek === idx);
-          }
-          const weekObj = summary.weeks[summary.selectedWeek - 1] ?? summary.weeks[0];
-          const cells = weekObj ? weekObj.days : [];
-          calendarMetaRow.textContent = weekObj
-            ? `${weekObj.labelVi} (${weekObj.rangeLabelVi}) · ${core.formatFullVnd(weekObj.totalAmount)} · ${weekObj.heartDaysCount} ♥`
-            : '';
-          weekdaysRow.classList.add('is-hidden');
-          for (const cell of cells) {
-            heartGridEl.appendChild(createHeartCellButton(cell, core, bindings.onSelectHeartDay));
+          const weekObj = summary.viewedWeek;
+          weekTodayBtn.classList.toggle('is-active', weekObj.isCurrentWeek);
+          const weekTitle = weekObj.labelVi.includes(weekObj.rangeLabelVi)
+            ? weekObj.labelVi
+            : `${weekObj.labelVi} (${weekObj.rangeLabelVi})`;
+          calendarMetaRow.textContent = `${weekTitle} · ${core.formatFullVnd(weekObj.totalAmount)}`;
+          for (const cell of weekObj.days) {
+            heartGridEl.appendChild(
+              createHeartCellButton(
+                cell,
+                core,
+                lang,
+                bindings.redDayMarkMode,
+                bindings.onToggleRedDay,
+                bindings.onSelectHeartDay
+              )
+            );
           }
         } else {
-          weekdaysRow.classList.remove('is-hidden');
           const cells = summary.heartCalendarDays;
-          calendarMetaRow.textContent = `Tổng tháng: ${core.formatFullVnd(summary.habitStats.monthTotal)} · Chạm ngày để xem ảnh`;
-          const spacers = getLeadingEmptyCells(cells[0]);
-          for (let s = 0; s < spacers; s += 1) {
+          calendarMetaRow.textContent = `${t.sumMonthTotalPrefix} ${core.formatFullVnd(summary.habitStats.monthTotal)} · ${t.sumMonthTapHint}`;
+          for (let s = 0; s < summary.leadingEmptyCells; s += 1) {
             const pad = document.createElement('div');
             pad.setAttribute('aria-hidden', 'true');
             heartGridEl.appendChild(pad);
           }
           for (const cell of cells) {
-            heartGridEl.appendChild(createHeartCellButton(cell, core, bindings.onSelectHeartDay));
+            heartGridEl.appendChild(
+              createHeartCellButton(
+                cell,
+                core,
+                lang,
+                bindings.redDayMarkMode,
+                bindings.onToggleRedDay,
+                bindings.onSelectHeartDay
+              )
+            );
           }
         }
       }
 
+      reviewTitle.textContent = t.sumReviewTitle;
       reviewGrid.innerHTML = '';
       const stats = summary.habitStats;
       reviewGrid.append(
-        renderStatTile('Tổng chi tháng', core.formatFullVnd(stats.monthTotal)),
-        renderStatTile('Số ngày ghi chép', `${stats.recordedDaysCount} ngày`),
+        renderStatTile(t.sumStatTotal, core.formatFullVnd(stats.monthTotal)),
+        renderStatTile(t.sumStatRecordedDays, `${stats.recordedDaysCount} ${t.daysUnit}`),
         renderStatTile(
-          'Ngày trong hạn mức',
-          `${stats.withinBudgetDaysCount}/${stats.daysInMonth} ngày`
+          t.sumStatWithinBudget,
+          `${stats.withinBudgetDaysCount}/${stats.daysInMonth} ${t.daysUnit}`
         ),
         renderStatTile(
-          'Chuỗi giữ ví dài nhất',
-          `${stats.longestKeepWalletStreak} ngày (hiện: ${stats.currentKeepWalletStreak})`
+          t.sumStatStreak,
+          `${stats.longestKeepWalletStreak} ${t.daysUnit} (${t.currentStreakPrefix} ${stats.currentKeepWalletStreak})`
         )
       );
 
@@ -607,9 +707,13 @@ export function createSummaryView(
       for (const item of summary.breakdown) {
         const row = document.createElement('div');
         row.className = 'breakdown-row';
+        const disp = core.getCategoryDisplay(item.category);
         const lbl = document.createElement('span');
-        lbl.style.minWidth = '64px';
-        lbl.textContent = item.labelVi;
+        lbl.style.minWidth = '84px';
+        lbl.style.overflow = 'hidden';
+        lbl.style.textOverflow = 'ellipsis';
+        lbl.style.whiteSpace = 'nowrap';
+        lbl.textContent = `${disp.icon} ${disp.label}`;
         const track = document.createElement('div');
         track.className = 'breakdown-bar-track';
         const fill = document.createElement('div');
@@ -617,18 +721,28 @@ export function createSummaryView(
         fill.style.width = `${Math.min(100, Math.max(0, Math.round(item.percentage)))}%`;
         track.appendChild(fill);
         const val = document.createElement('span');
-        val.style.minWidth = '68px';
+        val.style.minWidth = '72px';
         val.style.textAlign = 'right';
         val.textContent = `${core.formatCompactVnd(item.amount)} (${Math.round(item.percentage)}%)`;
         row.append(lbl, track, val);
         breakdownList.appendChild(row);
       }
 
-      moreToggleBtn.textContent = bindings.moreOpen
-        ? 'Quản lý hạn mức & Lọc ▴'
-        : 'Quản lý hạn mức & Lọc ▾';
+      moreToggleBtn.textContent = bindings.moreOpen ? `${t.sumMoreClose} ▴` : `${t.sumMoreOpen} ▾`;
       moreToggleBtn.setAttribute('aria-expanded', bindings.moreOpen ? 'true' : 'false');
       moreBody.classList.toggle('is-hidden', !bindings.moreOpen);
+
+      cycleLabel.textContent = t.sumCycleLabel;
+      cycleDayInput.placeholder = t.sumCyclePlaceholder;
+      cycleDayInput.setAttribute('aria-label', t.sumCycleLabel);
+      if (document.activeElement !== cycleDayInput) {
+        cycleDayInput.value = String(settings.cycleStartDay);
+      }
+      cycleDaySaveBtn.textContent = t.sumCycleSave;
+
+      budgetInput.placeholder = getAmountPlaceholder(lang);
+      budgetInput.setAttribute('aria-label', t.sumBudgetSave);
+      budgetSaveBtn.textContent = t.sumBudgetSave;
 
       const pct = Math.round(summary.budgetUsedRatio * 100);
       budgetFill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
@@ -640,13 +754,43 @@ export function createSummaryView(
           ? `${summary.budgetMessageVi} (${pct}% / ${core.formatFullVnd(summary.monthlyBudget)})`
           : summary.budgetMessageVi;
 
-      for (const [cat, btn] of filterCatBtns.entries()) {
-        btn.classList.toggle('is-active', bindings.filterCategory === cat);
-      }
-      filterTodayBtn.classList.toggle('is-active', bindings.filterTodayOnly);
+      filterChipsRow.innerHTML = '';
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'chip-btn is-compact';
+      allBtn.dataset.key = 'FILTER_CAT_ALL';
+      allBtn.textContent = t.sumFilterAll;
+      allBtn.classList.toggle('is-active', bindings.filterCategory === 'ALL');
+      allBtn.addEventListener('click', () => bindings.onFilterChange('ALL', bindings.filterTodayOnly));
+      filterChipsRow.appendChild(allBtn);
+
+      settings.categories.slice(0, 12).forEach((cat, idx) => {
+        const disp = core.getCategoryDisplay(cat.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-btn is-compact';
+        btn.dataset.key = `FILTER_CAT_${idx}`;
+        btn.textContent = `${disp.icon} ${disp.label}`;
+        btn.classList.toggle('is-active', bindings.filterCategory === cat.id);
+        btn.addEventListener('click', () =>
+          bindings.onFilterChange(cat.id, bindings.filterTodayOnly)
+        );
+        filterChipsRow.appendChild(btn);
+      });
+
+      const todayOnlyBtn = document.createElement('button');
+      todayOnlyBtn.type = 'button';
+      todayOnlyBtn.className = 'chip-btn is-compact';
+      todayOnlyBtn.dataset.key = 'FILTER_DATE_TODAY';
+      todayOnlyBtn.textContent = t.sumFilterToday;
+      todayOnlyBtn.classList.toggle('is-active', bindings.filterTodayOnly);
+      todayOnlyBtn.addEventListener('click', () =>
+        bindings.onFilterChange(bindings.filterCategory, !bindings.filterTodayOnly)
+      );
+      filterChipsRow.appendChild(todayOnlyBtn);
 
       const filteredSum = summary.filteredExpenses.reduce((acc, e) => acc + e.amount, 0);
-      filteredLine.textContent = `Đang lọc: ${summary.filteredExpenses.length} khoản · ${core.formatFullVnd(filteredSum)}`;
+      filteredLine.textContent = `${t.filterSummaryPrefix} ${summary.filteredExpenses.length} · ${core.formatFullVnd(filteredSum)}`;
     }
   };
 }

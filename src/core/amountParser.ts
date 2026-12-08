@@ -1,4 +1,4 @@
-import type { AmountParseResult } from '../types.ts';
+import type { AmountParseResult, AppLanguage } from '../types.ts';
 
 const MAX_AMOUNT = 10_000_000_000;
 const UNIT_MULTIPLIER: Record<'k' | 'm' | 'tr', number> = {
@@ -84,27 +84,48 @@ export function formatFullVnd(amount: number): string {
   return `${grouped} đ`;
 }
 
-export function parseAmountInput(raw: string): AmountParseResult {
+export function parseAmountInput(
+  raw: string,
+  language: AppLanguage = 'VI'
+): AmountParseResult {
+  const isEn = language === 'EN';
   if (typeof raw !== 'string') {
-    return { ok: false, error: 'Số tiền không hợp lệ.' };
+    return {
+      ok: false,
+      error: isEn ? 'Invalid amount.' : 'Số tiền không hợp lệ.',
+    };
   }
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 120) {
-    return { ok: false, error: 'Vui lòng nhập số tiền hợp lệ.' };
+    return {
+      ok: false,
+      error: isEn ? 'Please enter a valid amount.' : 'Vui lòng nhập số tiền hợp lệ.',
+    };
   }
 
   const compact = trimmed.toLowerCase().replace(/\s+/g, '');
   const cleaned = stripTrailingCurrency(compact);
   if (!cleaned) {
-    return { ok: false, error: 'Vui lòng nhập số tiền hợp lệ.' };
+    return {
+      ok: false,
+      error: isEn ? 'Please enter a valid amount.' : 'Vui lòng nhập số tiền hợp lệ.',
+    };
   }
 
   const parsed = parseWithUnit(cleaned) ?? parsePlainNumber(cleaned);
   if (parsed === null || !Number.isFinite(parsed) || parsed <= 0) {
-    return { ok: false, error: 'Số tiền phải lớn hơn 0 (vd: 800k, 1,2tr).' };
+    return {
+      ok: false,
+      error: isEn ? 'Amount must be greater than 0.' : 'Số tiền phải lớn hơn 0.',
+    };
   }
   if (parsed > MAX_AMOUNT) {
-    return { ok: false, error: 'Số tiền vượt quá giới hạn 10 tỷ.' };
+    return {
+      ok: false,
+      error: isEn
+        ? 'Amount exceeds the 10 billion limit.'
+        : 'Số tiền vượt quá giới hạn 10 tỷ.',
+    };
   }
 
   return {
