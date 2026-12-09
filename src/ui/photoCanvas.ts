@@ -8,6 +8,7 @@ export interface ViewfinderController {
   setTheme(theme: ThemeId): void;
   setActive(active: boolean): void;
   advance(deltaSeconds: number): void;
+  retryCamera(): void;
   captureCleanSquare(): string;
   destroy(): void;
 }
@@ -108,7 +109,10 @@ function drawSimulatedScene(
   }
 }
 
-export function createViewfinderController(canvas: HTMLCanvasElement): ViewfinderController {
+export function createViewfinderController(
+  canvas: HTMLCanvasElement,
+  onCameraStatus?: (status: 'OK' | 'DENIED' | 'UNAVAILABLE') => void
+): ViewfinderController {
   const ctx = canvas.getContext('2d');
   let facing: CameraFacing = 'ENVIRONMENT';
   let theme: ThemeId = 'DARK_LOCKET';
@@ -138,10 +142,11 @@ export function createViewfinderController(canvas: HTMLCanvasElement): Viewfinde
 
   const tryStartCamera = (): void => {
     const proto = typeof window !== 'undefined' ? window.location.protocol : '';
-    if (proto !== 'http:' && proto !== 'https:') {
+    if (proto !== 'http:' && proto !== 'https:' && proto !== 'capacitor:') {
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      onCameraStatus?.('UNAVAILABLE');
       return;
     }
     stopStream();
@@ -162,9 +167,16 @@ export function createViewfinderController(canvas: HTMLCanvasElement): Viewfinde
         vid.srcObject = mediaStream;
         void vid.play().catch(() => {});
         videoEl = vid;
+        onCameraStatus?.('OK');
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         stopStream();
+        const name = err instanceof Error ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+          onCameraStatus?.('DENIED');
+        } else {
+          onCameraStatus?.('UNAVAILABLE');
+        }
       });
   };
 
@@ -220,6 +232,9 @@ export function createViewfinderController(canvas: HTMLCanvasElement): Viewfinde
       const step = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 1;
       phase += Math.max(0.35, step * 0.65);
       renderFrame(true);
+    },
+    retryCamera(): void {
+      tryStartCamera();
     },
     captureCleanSquare(): string {
       const offscreen = document.createElement('canvas');

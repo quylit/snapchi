@@ -1,4 +1,4 @@
-name: Build SnapChi APK
+name: Build SnapChi V1.3 (APK + AAB)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -28,23 +28,138 @@ jobs:
           npm ci
           npm run build
 
-      - name: Wrap Android app with Capacitor
+      - name: Add & sync Capacitor Android
         run: |
-          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Build SnapChi.apk
+      - name: Generate SnapChi launcher icons from SVG
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y librsvg2-bin
+          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            dpi="${spec%%:*}"
+            sz="${spec##*:}"
+            dir="android/app/src/main/res/mipmap-${dpi}"
+            mkdir -p "$dir"
+            rsvg-convert -w "$sz" -h "$sz" public/icon.svg -o "$dir/ic_launcher.png"
+            rsvg-convert -w "$sz" -h "$sz" public/icon.svg -o "$dir/ic_launcher_round.png"
+            rsvg-convert -w "$sz" -h "$sz" public/icon.svg -o "$dir/ic_launcher_foreground.png"
+          done
+
+      - name: Patch AndroidManifest camera permission & version 1.3
+        run: |
+          node -e '
+            const fs = require("fs");
+            const mfPath = "android/app/src/main/AndroidManifest.xml";
+            let mf = fs.readFileSync(mfPath, "utf8");
+            if (!mf.includes("android.permission.CAMERA")) {
+              mf = mf.replace(
+                "<application",
+                "    <uses-permission android:name=\"android.permission.CAMERA\" />\n    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n\n    <application"
+              );
+              fs.writeFileSync(mfPath, mf, "utf8");
+            }
+            const grPath = "android/app/build.gradle";
+            let gr = fs.readFileSync(grPath, "utf8");
+            gr = gr.replace(/versionCode\s+\d+/, "versionCode 13");
+            gr = gr.replace(/versionName\s+"[^"]+"/, "versionName \"1.3\"");
+            fs.writeFileSync(grPath, gr, "utf8");
+          '
+
+      - name: Patch MainActivity for WebView live camera permission
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = "android/app/src/main/java/com/snapchi/app/MainActivity.java";
+            const javaSrc = `package com.snapchi.app;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.webkit.PermissionRequest;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
+
+public class MainActivity extends BridgeActivity {
+    private static final int CAMERA_REQ_CODE = 1001;
+    private PermissionRequest pendingWebPermission;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                    runOnUiThread(() -> {
+                        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                                == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(request.getResources());
+                        } else {
+                            pendingWebPermission = request;
+                            ActivityCompat.requestPermissions(
+                                    MainActivity.this,
+                                    new String[]{Manifest.permission.CAMERA},
+                                    CAMERA_REQ_CODE
+                            );
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_REQ_CODE && pendingWebPermission != null) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                pendingWebPermission.grant(pendingWebPermission.getResources());
+            } else {
+                pendingWebPermission.deny();
+            }
+            pendingWebPermission = null;
+        }
+    }
+}
+`;
+            fs.writeFileSync(path, javaSrc, "utf8");
+          '
+
+      - name: Build SnapChi.apk & SnapChi.aab (Signed Release if secrets set, else Debug)
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../SnapChi.apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Building SIGNED Release APK & AAB..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/snapchi-release.keystore
+            ./gradlew assembleRelease bundleRelease \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/snapchi-release.keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk ../SnapChi.apk
+            cp app/build/outputs/bundle/release/app-release.aab ../SnapChi.aab
+          else
+            echo "Keystore secrets not set yet -> building Debug APK & AAB..."
+            ./gradlew assembleDebug bundleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../SnapChi.apk
+            cp app/build/outputs/bundle/debug/app-debug.aab ../SnapChi.aab
+          fi
 
-      - name: Upload SnapChi.apk
+      - name: Upload SnapChi.apk & SnapChi.aab
         uses: actions/upload-artifact@v4
         with:
-          name: SnapChi-APK
-          path: SnapChi.apk
+          name: SnapChi-V1.3-Android
+          path: |
+            SnapChi.apk
+            SnapChi.aab

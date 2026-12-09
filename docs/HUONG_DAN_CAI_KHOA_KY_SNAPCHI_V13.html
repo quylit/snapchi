@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hướng dẫn Cài Khóa Ký Cố Định &amp; Đẩy SnapChi V1.3 lên GitHub</title>
+  <style>
+    :root {
+      --bg: #fff8fa;
+      --card: #ffffff;
+      --ink: #241921;
+      --muted: #665662;
+      --border: #f0dce3;
+      --accent: #e14b80;
+      --amber-bg: #fffbeb;
+      --amber-ink: #92400e;
+      --green-bg: #f0fdf4;
+      --green-ink: #166534;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 24px 16px 48px;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #241921, #6b2149);
+      color: #fff;
+      padding: 26px 28px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 24px; }
+    .hero p { margin: 0; color: #f6dce8; font-size: 15px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(36, 25, 33, 0.04);
+    }
+    h2 { margin: 0 0 12px; font-size: 19px; }
+    .warn {
+      background: var(--amber-bg);
+      color: var(--amber-ink);
+      border: 1px solid #fde68a;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .ok {
+      background: var(--green-bg);
+      color: var(--green-ink);
+      border: 1px solid #bbf7d0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      margin-top: 14px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #fdf2f6; }
+    .cmd-box {
+      position: relative;
+      background: #1e1822;
+      color: #f8fafc;
+      padding: 14px 86px 14px 16px;
+      border-radius: 12px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      margin: 10px 0;
+    }
+    .copy-btn {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    ol { padding-left: 20px; margin: 0; }
+    li { margin-bottom: 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>Cài Khóa Ký Cố Định (1 lần duy nhất) &amp; Đẩy SnapChi V1.3</h1>
+      <p>Khóa ký cố định giống như "con dấu riêng" của ứng dụng: giúp khách hàng nâng cấp từ V1.3 lên V1.4, V2.0... mà <strong>cài đè giữ nguyên 100% ảnh &amp; dữ liệu chi tiêu</strong>, đồng thời đủ chuẩn nộp lên CH Play.</p>
+    </header>
+
+    <div class="warn">
+      <strong>QUAN TRỌNG — BẮT BUỘC LƯU DỰ PHÒNG 2 NƠI:</strong> Sau khi tạo tệp khóa <code>snapchi-release.keystore</code> và mật khẩu, hãy cất ngay ở <strong>ít nhất 2 nơi an toàn</strong> (ví dụ: 1 bản trên ổ <code>Z:\</code> + 1 bản trên Google Drive cá nhân). Nếu mất khóa này, bạn sẽ không thể cập nhật đè ứng dụng trên CH Play được nữa.
+    </div>
+
+    <section class="card">
+      <h2>Bước 1 — Đẩy bản SnapChi V1.3 lên GitHub ngay</h2>
+      <p>Mở <strong>PowerShell</strong> trên Windows và dán dòng lệnh dưới đây (chỉ cần chạy để đẩy mã mới lên kho <code>quylit/snapchi</code>):</p>
+      <div class="cmd-box">
+        <button class="copy-btn" onclick="copyText('cmd-push', this)">Copy</button>
+        <code id="cmd-push">cd Z:\AI_System\workspace\mailocket; git add -A; git commit -m "Release SnapChi V1.3"; git push origin master</code>
+      </div>
+      <div class="ok">
+        Ngay cả khi bạn <strong>chưa cài khóa ký</strong> ở Bước 2, GitHub Actions vẫn tự chạy và xuất đủ cả <code>SnapChi.apk</code> và <code>SnapChi.aab</code> (bản thử nghiệm) để bạn tải test ngay trên điện thoại!
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Bước 2 — Cài 4 Khóa Ký Cố Định trên GitHub (chỉ làm 1 lần cho bản bán chính thức)</h2>
+      <ol>
+        <li>Tạo 1 tệp khóa <code>snapchi-release.keystore</code> (nếu chưa có Java trên máy, bạn có thể tạo nhanh bằng Android Studio hoặc nhờ máy có <code>keytool</code> chạy lệnh bên dưới; đổi <code>MatKhauCuaBan</code> thành mật khẩu bí mật của bạn):
+          <div class="cmd-box">
+            <button class="copy-btn" onclick="copyText('cmd-key', this)">Copy</button>
+            <code id="cmd-key">keytool -genkey -v -keystore snapchi-release.keystore -alias snapchi -keyalg RSA -keysize 2048 -validity 10000 -storepass MatKhauCuaBan -keypass MatKhauCuaBan</code>
+          </div>
+        </li>
+        <li>Chuyển tệp khóa thành chuỗi chữ để dán lên GitHub (chạy trên PowerShell tại thư mục chứa tệp khóa):
+          <div class="cmd-box">
+            <button class="copy-btn" onclick="copyText('cmd-b64', this)">Copy</button>
+            <code id="cmd-b64">[Convert]::ToBase64String([IO.File]::ReadAllBytes("snapchi-release.keystore")) | Set-Clipboard</code>
+          </div>
+        </li>
+        <li>Mở trang <strong>Settings → Secrets and variables → Actions → New repository secret</strong> trên kho <code>https://github.com/quylit/snapchi</code> và thêm đủ 4 mục sau:</li>
+      </ol>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Tên Secret (gõ chính xác)</th>
+            <th>Giá trị cần dán</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>ANDROID_KEYSTORE_BASE64</code></td><td>Dán chuỗi chữ vừa copy ở bước trên (Ctrl+V).</td></tr>
+          <tr><td><code>ANDROID_KEYSTORE_PASSWORD</code></td><td>Mật khẩu khóa bạn vừa đặt (ví dụ <code>MatKhauCuaBan</code>).</td></tr>
+          <tr><td><code>ANDROID_KEY_ALIAS</code></td><td>Gõ đúng: <code>snapchi</code></td></tr>
+          <tr><td><code>ANDROID_KEY_PASSWORD</code></td><td>Gõ lại mật khẩu khóa ở trên.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="ok">
+        Từ lúc thêm đủ 4 Secret này trở đi, mỗi lần bạn đẩy code lên GitHub, máy chủ tự động đóng gói <strong>bản thương mại đã ký chuẩn</strong> gồm cả <strong><code>SnapChi.apk</code></strong> (gửi Zalo bán qua tay) và <strong><code>SnapChi.aab</code></strong> (nộp CH Play) trong mục <strong>Actions → Artifacts → SnapChi-V1.3-Android</strong>.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Bước 3 — Kiểm thử nhanh trên 1 máy Android thật</h2>
+      <ol>
+        <li>Nếu máy đó từng cài bản thử cũ trước V1.3, <strong>gỡ bản cũ ra 1 lần đầu</strong> rồi cài <code>SnapChi.apk</code> V1.3.</li>
+        <li>Mở app → kiểm tra 4 thao tác: <strong>Chụp ảnh camera thật</strong> (thử cả bấm Cho phép &amp; Từ chối) → <strong>Lưu ảnh</strong> → <strong>Chia sẻ sang Zalo/Drive</strong> → <strong>Vuốt/bấm Quay lại (Back)</strong> từ Cài đặt/Tổng kết về màn Chụp.</li>
+      </ol>
+    </section>
+  </div>
+  <script>
+    function copyText(id, btn) {
+      const text = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = 'Đã copy!';
+        setTimeout(() => { btn.textContent = old; }, 1500);
+      });
+    }
+  </script>
+</body>
+</html>

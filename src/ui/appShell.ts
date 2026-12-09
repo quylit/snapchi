@@ -4,6 +4,12 @@ import {
   getAmountPlaceholder,
   getUiText
 } from '../core/i18n';
+import {
+  isNativeAndroid,
+  registerAndroidBackHandler,
+  saveOrShareImage,
+  saveOrShareTextFile,
+} from '../core/nativeBridge';
 import { parseDualApiKeys } from '../core/ocrClient';
 import type {
   ActiveView,
@@ -109,23 +115,12 @@ function toLocalDateKey(ts: number): string {
   ).padStart(2, '0')}`;
 }
 
-function triggerDownload(dataUrlOrBlobUrl: string, filename: string, revoke = false): void {
-  const link = document.createElement('a');
-  link.href = dataUrlOrBlobUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  if (revoke) {
-    window.setTimeout(() => URL.revokeObjectURL(dataUrlOrBlobUrl), 1000);
-  }
-}
-
 export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   const audio = createAudioFeedback();
   let viewfinder: ViewfinderController | null = null;
   let rootHost: HTMLElement | null = null;
   let unsubscribeCore: (() => void) | null = null;
+  let unregisterBack: (() => void) | null = null;
   let latestSnapshot: StoreSnapshot = core.getSnapshot();
 
   const initialCatId = latestSnapshot.settings.categories[0]?.id ?? 'FOOD';
@@ -999,6 +994,22 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     canvas.setAttribute('aria-label', 'Viewfinder');
     vfFrame.appendChild(canvas);
 
+    const camDeniedBanner = document.createElement('div');
+    camDeniedBanner.className = 'is-hidden';
+    camDeniedBanner.style.cssText =
+      'position:absolute;inset:auto 12px 12px 12px;background:rgba(20,16,24,0.88);color:#fff;padding:10px 12px;border-radius:12px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:4;';
+    const camDeniedMsg = document.createElement('span');
+    camDeniedMsg.textContent = 'Chưa có quyền Máy ảnh — bật quyền để chụp trực tiếp.';
+    const camRetryBtn = document.createElement('button');
+    camRetryBtn.type = 'button';
+    camRetryBtn.className = 'chip-btn';
+    camRetryBtn.textContent = 'Bật lại quyền';
+    camRetryBtn.addEventListener('click', () => {
+      viewfinder?.retryCamera();
+    });
+    camDeniedBanner.append(camDeniedMsg, camRetryBtn);
+    vfFrame.appendChild(camDeniedBanner);
+
     const shutterRow = document.createElement('div');
     shutterRow.className = 'shutter-row';
 
@@ -1123,13 +1134,18 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     dlBtn.dataset.key = 'DOWNLOAD_PHOTO';
     downloadPhotoBtn = dlBtn;
 
+    const sharePhotoBtn = document.createElement('button');
+    sharePhotoBtn.type = 'button';
+    sharePhotoBtn.className = 'secondary-btn';
+    sharePhotoBtn.textContent = 'Chia sẻ';
+
     const retakeBtn = document.createElement('button');
     retakeBtn.type = 'button';
     retakeBtn.className = 'secondary-btn';
     retakeBtn.dataset.key = 'RETAKE_PHOTO';
     retakePhotoBtn = retakeBtn;
 
-    secActRow.append(dlBtn, retakeBtn);
+    secActRow.append(dlBtn, sharePhotoBtn, retakeBtn);
     cmpControls.append(posAndOcrRow, amtRow, ntInput, catRow, saveBtn, secActRow);
     cmpBox.append(cmpFrame, cmpControls);
     capPanel.append(vfBox, cmpBox);
@@ -1747,10 +1763,16 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     impBtn.dataset.key = 'BACKUP_IMPORT_JSON';
     backupImportBtn = impBtn;
 
-    backupCard.append(bkpHeading, expBtn, modeRow, impBtn);
+    const shareBkpBtn = document.createElement('button');
+    shareBkpBtn.type = 'button';
+    shareBkpBtn.className = 'secondary-btn';
+    shareBkpBtn.textContent = 'Chia sẻ sao lưu (Zalo / Drive)';
+    backupCard.append(bkpHeading, expBtn, shareBkpBtn, modeRow, impBtn);
 
     const safCard = document.createElement('div');
-    safCard.className = 'surface-card settings-group';
+    safCard.className = isNativeAndroid()
+      ? 'surface-card settings-group is-hidden'
+      : 'surface-card settings-group';
     const safBtn = document.createElement('button');
     safBtn.type = 'button';
     safBtn.className = 'secondary-btn';
@@ -1766,7 +1788,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     safSteps.appendChild(safOl);
     safCard.append(safBtn, safSteps);
 
-    dataPane.append(geminiCard, backupCard, safCard);
+    const verNote = document.createElement('div');
+    verNote.className = 'mini-meta';
+    verNote.style.textAlign = 'center';
+    verNote.style.padding = '6px 0 2px';
+    verNote.textContent = 'SnapChi v1.3';
+
+    dataPane.append(geminiCard, backupCard, safCard, verNote);
     setPanel.append(setTabBar, displayPane, categoriesPane, dataPane);
 
     const gFileInput = document.createElement('input');
@@ -1813,7 +1841,18 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     stage.append(shell, guide);
     root.appendChild(stage);
 
-    viewfinder = createViewfinderController(canvas);
+    viewfinder = createViewfinderController(canvas, (camStatus) => {
+      if (camStatus === 'DENIED') {
+        const isEn = latestSnapshot.settings.language === 'EN';
+        camDeniedMsg.textContent = isEn
+          ? 'Camera permission denied — allow access to capture.'
+          : 'Bạn đã từ chối quyền Máy ảnh — bấm để bật lại.';
+        camRetryBtn.textContent = isEn ? 'Allow camera' : 'Bật lại quyền';
+        camDeniedBanner.classList.remove('is-hidden');
+      } else {
+        camDeniedBanner.classList.add('is-hidden');
+      }
+    });
 
     navCap.addEventListener('click', () => {
       uiState.activeView = 'CAPTURE';
@@ -1987,8 +2026,34 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         noteClean,
         uiState.captionPosition
       ).then((baked) => {
-        triggerDownload(baked, `mailocket-${Date.now()}.jpg`);
-        setToast(t.toastSavedPhoto);
+        void saveOrShareImage(baked, `snapchi-${Date.now()}.jpg`, 'SAVE', 'SnapChi').then(() => {
+          setToast(t.toastSavedPhoto);
+        });
+      });
+    });
+
+    sharePhotoBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      const parsed = core.parseAmountInput(amtInput.value);
+      const compact = parsed.ok ? parsed.compactLabel : '';
+      const noteClean = ntInput.value.trim();
+      void bakePhotoWithCaption(
+        uiState.draftImageDataUrl,
+        compact,
+        noteClean,
+        uiState.captionPosition
+      ).then((baked) => {
+        void saveOrShareImage(baked, `snapchi-${Date.now()}.jpg`, 'SHARE', 'SnapChi').then((res) => {
+          setToast(
+            res === 'SHARED'
+              ? lang === 'EN'
+                ? 'Opened share sheet.'
+                : 'Đã mở chia sẻ ảnh SnapChi.'
+              : lang === 'EN'
+                ? 'Saved photo.'
+                : 'Đã lưu ảnh SnapChi.'
+          );
+        });
       });
     });
 
@@ -2128,11 +2193,14 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         setToast(t.toastNoExpenseSelected);
         return;
       }
-      triggerDownload(
+      void saveOrShareImage(
         target.bakedImageDataUrl || target.imageDataUrl,
-        `mailocket-${target.id}.jpg`
-      );
-      setToast(t.toastSavedPhoto);
+        `snapchi-${target.id}.jpg`,
+        'SAVE',
+        'SnapChi'
+      ).then(() => {
+        setToast(t.toastSavedPhoto);
+      });
     });
 
     hDelBtn.addEventListener('click', () => {
@@ -2284,11 +2352,27 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     expBtn.addEventListener('click', () => {
       const t = getUiText(latestSnapshot.settings.language);
       const jsonStr = core.exportBackupJson();
-      const blob = new Blob([jsonStr], { type: 'application/json' });
-      const blobUrl = URL.createObjectURL(blob);
       const dayTag = new Date(latestSnapshot.simTime).toISOString().slice(0, 10);
-      triggerDownload(blobUrl, `mailocket-backup-${dayTag}.json`, true);
-      setToast(t.toastExportedJson);
+      void saveOrShareTextFile(jsonStr, `snapchi-backup-${dayTag}.json`, 'SAVE', 'SnapChi Backup').then(() => {
+        setToast(t.toastExportedJson);
+      });
+    });
+
+    shareBkpBtn.addEventListener('click', () => {
+      const lang = latestSnapshot.settings.language;
+      const jsonStr = core.exportBackupJson();
+      const dayTag = new Date(latestSnapshot.simTime).toISOString().slice(0, 10);
+      void saveOrShareTextFile(jsonStr, `snapchi-backup-${dayTag}.json`, 'SHARE', 'SnapChi Backup').then((res) => {
+        setToast(
+          res === 'SHARED'
+            ? lang === 'EN'
+              ? 'Opened backup share sheet.'
+              : 'Đã mở chia sẻ tệp sao lưu.'
+            : lang === 'EN'
+              ? 'Exported .json backup file.'
+              : 'Đã xuất tệp sao lưu .json.'
+        );
+      });
     });
 
     mMerge.addEventListener('click', () => {
@@ -2333,6 +2417,26 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       renderAll(snap);
     });
 
+    unregisterBack = registerAndroidBackHandler(() => {
+      if (uiState.guideOpen) {
+        uiState.guideOpen = false;
+        renderAll(latestSnapshot);
+        return true;
+      }
+      if (uiState.activeView !== 'CAPTURE') {
+        uiState.activeView = 'CAPTURE';
+        uiState.isEditingExpense = false;
+        renderAll(latestSnapshot);
+        return true;
+      }
+      if (uiState.captureStage === 'COMPOSE') {
+        uiState.captureStage = 'VIEWFINDER';
+        renderAll(latestSnapshot);
+        return true;
+      }
+      return false;
+    });
+
     renderAll(core.getSnapshot());
   };
 
@@ -2348,6 +2452,10 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     },
     getSimState,
     destroy(): void {
+      if (unregisterBack) {
+        unregisterBack();
+        unregisterBack = null;
+      }
       if (unsubscribeCore) {
         unsubscribeCore();
         unsubscribeCore = null;
