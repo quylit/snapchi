@@ -978,10 +978,18 @@ describe('Mailocket Layer 1 — 16 Unit Test Suites & Fast-Check Fuzzing (V1.2)'
 
     const key1 = generateLicenseKey('1951');
     const key2 = generateLicenseKey('minh');
+    const keyPhone = generateLicenseKey('0981 641 951');
     expect(key1).toMatch(/^SNAP-1951-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
     expect(key2).toMatch(/^SNAP-MINH-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
+    expect(keyPhone).toMatch(/^SNAP-0981641951-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
 
     expect(verifyLicenseKey(key1)).toEqual({ ok: true, normalized: key1, tag: '1951' });
+    expect(verifyLicenseKey(keyPhone)).toEqual({ ok: true, normalized: keyPhone, tag: '0981641951' });
+    expect(verifyLicenseKey(keyPhone.replace(/-/g, ''))).toEqual({
+      ok: true,
+      normalized: keyPhone,
+      tag: '0981641951',
+    });
     expect(verifyLicenseKey(`  ${key1.toLowerCase()}  `)).toEqual({
       ok: true,
       normalized: key1,

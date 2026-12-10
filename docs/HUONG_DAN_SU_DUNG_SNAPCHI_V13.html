@@ -165,7 +165,7 @@
         <li><strong>Mở bằng Safari trước:</strong> Nếu bạn bấm đường link từ <strong>Zalo hoặc Messenger</strong>, hãy chạm dấu <strong>3 chấm (⋯)</strong> ở góc trên bên phải → chọn <strong>Mở bằng Safari</strong> (không dùng trực tiếp trong khung web của Zalo).</li>
         <li><strong>Đưa ra Màn hình chính:</strong> Trong Safari, chạm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên hướng lên ở cạnh dưới) → <strong>kéo danh sách lên trên</strong> → chọn <strong>Thêm vào Màn hình chính</strong> → bấm <strong>Thêm</strong> ở góc phải trên.</li>
         <li><strong>Mở từ biểu tượng ngoài màn hình:</strong> Đóng Safari lại, chạm biểu tượng <strong>SnapChi</strong> vừa xuất hiện trên Màn hình chính rồi mới bắt đầu chụp ảnh và nhập mã.</li>
-        <li><strong>Nhập mã mở khóa trọn đời:</strong> Bản web iPhone cho dùng thử miễn phí 5 ảnh đầu tiên. Khi đã có mã dạng <code>SNAP-XXXX-YYYY</code>, bấm nút <strong>Nhập mã / Mua</strong> ngay màn hình chính (hoặc vào <strong>Cài đặt ⚙ → Bản quyền &amp; Sao lưu</strong>), dán mã vào bấm <strong>Mở khóa</strong> là dùng không giới hạn và giữ nguyên toàn bộ ảnh đã chụp thử.</li>
+        <li><strong>Nhập mã mở khóa trọn đời:</strong> Bản web iPhone cho dùng thử miễn phí 5 ảnh đầu tiên. Khi đã có mã gắn theo SĐT dạng <code>SNAP-SDT-XXXX</code>, bấm nút <strong>Nhập mã / Mua</strong> ngay màn hình chính (hoặc vào <strong>Cài đặt ⚙ → Bản quyền &amp; Sao lưu</strong>), dán mã vào bấm <strong>Mở khóa</strong> là dùng không giới hạn và giữ nguyên toàn bộ ảnh đã chụp thử.</li>
       </ol>
       <div class="warn">
         <strong>Mẹo tránh nhầm trên iPhone:</strong> Luôn thêm biểu tượng ra Màn hình chính <em>trước</em> khi chụp và nhập mã (vì iPhone tách riêng bộ nhớ của Safari và biểu tượng ngoài màn hình). Nếu lỡ nhập mã trong Safari rồi, bạn chỉ cần nhập lại đúng mã đó ở biểu tượng ngoài màn hình là mở bình thường.
@@ -248,6 +248,7 @@
       <div class="support-row">
         <a id="linkZalo" class="btn btn-zalo" target="_blank" rel="noopener noreferrer">💬 Nhắn Zalo 0981641951</a>
         <a id="linkMsg" class="btn btn-msg" target="_blank" rel="noopener noreferrer">💙 Nhắn Facebook Messenger</a>
+        <a id="linkHome" class="btn btn-copy" target="_blank" rel="noopener noreferrer">🏪 Trang chủ G-Store AI (Nâng TK AI Pro &amp; app nhẹ khác) ↗</a>
         <button class="btn btn-copy" type="button" onclick="copyPhone(this)">📋 Copy số Zalo 0981641951</button>
       </div>
     </section>
@@ -260,8 +261,10 @@
       var phone = '0981641951';
       var z = document.getElementById('linkZalo');
       var m = document.getElementById('linkMsg');
+      var h = document.getElementById('linkHome');
       if (z) z.href = ['https:/', 'zalo.me', phone].join('/');
       if (m) m.href = ['https:/', 'www.facebook.com', 'quyetchienquyetthangk63', ''].join('/');
+      if (h) h.href = ['https:/', 'gstore-ai.netlify.app'].join('/');
     })();
     function copyPhone(btn) {
       var text = '0981641951';

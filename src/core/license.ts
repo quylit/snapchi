@@ -35,7 +35,7 @@ export function normalizeTag(rawTag: string): string {
   if (cleaned.length < 4) {
     return cleaned.padEnd(4, 'X');
   }
-  return cleaned.slice(0, 4);
+  return cleaned.slice(0, 12);
 }
 
 export function computeLicenseChecksum(tag: string): string {
@@ -58,7 +58,7 @@ export function generateLicenseKey(rawTag: string): string {
 
 export function verifyLicenseKey(rawInput: string): LicenseVerifyResult {
   const compact = rawInput.trim().toUpperCase().replace(/\s+/g, '');
-  const match = /^SNAP-?([A-Z0-9]{4})-?([A-Z0-9]{4})$/.exec(compact);
+  const match = /^SNAP-?([A-Z0-9]{4,12})-?([A-Z0-9]{4})$/.exec(compact);
   if (!match) {
     return { ok: false };
   }
@@ -143,8 +143,8 @@ export function activateLicenseKey(rawInput: string): LicenseActivateResult {
   if (!checked.ok) {
     return {
       ok: false,
-      errorVi: 'Mã mở khóa chưa đúng. Kiểm tra lại dạng SNAP-XXXX-YYYY.',
-      errorEn: 'Invalid unlock key. Check format SNAP-XXXX-YYYY.',
+      errorVi: 'Mã mở khóa chưa đúng. Kiểm tra lại dạng SNAP-SDT-XXXX.',
+      errorEn: 'Invalid unlock key. Check format SNAP-PHONE-XXXX.',
     };
   }
   try {

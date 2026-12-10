@@ -54,6 +54,7 @@ import { createSummaryView } from './summaryView';
 const SUPPORT_ZALO_PHONE = '0981641951';
 const SUPPORT_ZALO_URL = ['https:/', 'zalo.me', SUPPORT_ZALO_PHONE].join('/');
 const SUPPORT_MESSENGER_URL = ['https:/', 'www.facebook.com', 'quyetchienquyetthangk63', ''].join('/');
+const SUPPORT_HOME_URL = ['https:/', 'gstore-ai.netlify.app'].join('/');
 
 interface WallpaperPreset {
   id: string;
@@ -353,6 +354,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let replaceModeBtn: HTMLButtonElement | null = null;
   let backupImportBtn: HTMLButtonElement | null = null;
   let privacyNoteEl: HTMLElement | null = null;
+  let settingsStoreLinkEl: HTMLAnchorElement | null = null;
   let safariToggleBtn: HTMLButtonElement | null = null;
   let safariStepsCard: HTMLElement | null = null;
   let safariOlEl: HTMLOListElement | null = null;
@@ -382,6 +384,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let trialModalBenefitsEl: HTMLUListElement | null = null;
   let trialModalZaloLinkEl: HTMLAnchorElement | null = null;
   let trialModalMsgLinkEl: HTMLAnchorElement | null = null;
+  let trialModalStoreLinkEl: HTMLAnchorElement | null = null;
   let trialModalInputEl: HTMLInputElement | null = null;
   let trialModalUnlockBtnEl: HTMLButtonElement | null = null;
   let trialModalCloseBtnEl: HTMLButtonElement | null = null;
@@ -910,6 +913,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
           ? '🔒 Privacy: Photos & logs stay 100% on your phone (never uploaded unless you add your own AI key).'
           : '🔒 Riêng tư: Ảnh & sổ chi tiêu lưu 100% trên máy bạn, không đẩy lên mạng (chỉ gửi ảnh đọc chữ khi bạn tự gắn mã AI).';
     }
+    if (settingsStoreLinkEl) {
+      settingsStoreLinkEl.textContent =
+        lang === 'EN'
+          ? '🏪 G-Store AI — AI Pro upgrades & more lightweight apps ↗'
+          : '🏪 G-Store AI — Nâng TK AI Pro & kho app nhẹ khác ↗';
+    }
     if (safariToggleBtn) {
       safariToggleBtn.textContent = t.setSafariToggle;
       safariToggleBtn.classList.toggle('is-active', uiState.safariGuideOpen);
@@ -1216,7 +1225,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         licenseRowEl?.classList.remove('is-hidden');
         licenseContactRowEl?.classList.remove('is-hidden');
         if (licenseInputEl) {
-          licenseInputEl.placeholder = 'SNAP-XXXX-YYYY';
+          licenseInputEl.placeholder = isEn ? 'SNAP-PHONE-XXXX' : 'SNAP-09xxxxxxxx-XXXX';
         }
         if (licenseActivateBtnEl) {
           licenseActivateBtnEl.textContent = isEn ? 'Unlock' : 'Mở khóa';
@@ -1251,8 +1260,8 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       }
       if (trialModalDescEl) {
         trialModalDescEl.textContent = isEn
-          ? 'One-time purchase — enter your G-Store AI key (SNAP-XXXX-YYYY) to keep all trial photos & unlock forever:'
-          : 'Mua đứt 1 lần dùng mãi mãi — nhập mã từ G-Store AI (SNAP-XXXX-YYYY) để giữ nguyên ảnh đã chụp & mở khóa trọn đời:';
+          ? 'One-time purchase — enter your phone-bound G-Store AI key (SNAP-PHONE-XXXX) to keep all trial photos & unlock forever:'
+          : 'Mua đứt 1 lần dùng mãi mãi — nhập mã gắn theo SĐT từ G-Store AI (SNAP-SDT-XXXX) để giữ nguyên ảnh đã chụp & mở khóa trọn đời:';
       }
       if (trialModalBenefitsEl) {
         const items = isEn
@@ -1281,8 +1290,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       if (trialModalMsgLinkEl) {
         trialModalMsgLinkEl.textContent = isEn ? '💙 Messenger' : '💙 Nhắn Messenger';
       }
+      if (trialModalStoreLinkEl) {
+        trialModalStoreLinkEl.textContent = isEn
+          ? '🏪 G-Store AI — AI Pro upgrades & more lightweight apps ↗'
+          : '🏪 Trang chủ G-Store AI — Nâng TK AI Pro & app nhẹ khác ↗';
+      }
       if (trialModalInputEl) {
-        trialModalInputEl.placeholder = 'SNAP-XXXX-YYYY';
+        trialModalInputEl.placeholder = isEn ? 'SNAP-PHONE-XXXX' : 'SNAP-09xxxxxxxx-XXXX';
       }
       if (trialModalUnlockBtnEl) {
         trialModalUnlockBtnEl.textContent = isEn ? 'Unlock now' : 'Mở khóa ngay';
@@ -2272,6 +2286,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     privNote.className = 'privacy-note';
     privacyNoteEl = privNote;
 
+    const settingsStoreLink = document.createElement('a');
+    settingsStoreLink.className = 'store-home-link';
+    settingsStoreLink.href = SUPPORT_HOME_URL;
+    settingsStoreLink.target = '_blank';
+    settingsStoreLink.rel = 'noopener noreferrer';
+    settingsStoreLinkEl = settingsStoreLink;
+
     const verNote = document.createElement('div');
     verNote.className = 'mini-meta';
     verNote.style.textAlign = 'center';
@@ -2292,7 +2313,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     licenseRowEl = licRow;
     const licInput = document.createElement('input');
     licInput.type = 'text';
-    licInput.maxLength = 24;
+    licInput.maxLength = 32;
     licInput.className = 'text-input';
     licInput.autocomplete = 'off';
     licInput.spellcheck = false;
@@ -2340,7 +2361,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     licCard.append(licHeading, licStatus, licRow, licContactRow);
 
-    dataPane.append(licCard, geminiCard, backupCard, safCard, privNote, verNote);
+    dataPane.append(licCard, geminiCard, backupCard, safCard, privNote, settingsStoreLink, verNote);
     setPanel.append(setTabBar, displayPane, categoriesPane, dataPane);
 
     const tModal = document.createElement('div');
@@ -2380,9 +2401,15 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     tMsg.rel = 'noopener noreferrer';
     trialModalMsgLinkEl = tMsg;
     tSupportRow.append(tZalo, tMsg);
+    const tStoreLink = document.createElement('a');
+    tStoreLink.className = 'store-home-link';
+    tStoreLink.href = SUPPORT_HOME_URL;
+    tStoreLink.target = '_blank';
+    tStoreLink.rel = 'noopener noreferrer';
+    trialModalStoreLinkEl = tStoreLink;
     const tInput = document.createElement('input');
     tInput.type = 'text';
-    tInput.maxLength = 24;
+    tInput.maxLength = 32;
     tInput.className = 'text-input';
     tInput.autocomplete = 'off';
     tInput.spellcheck = false;
@@ -2403,7 +2430,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     });
     trialModalCloseBtnEl = tClose;
     tActions.append(tUnlock, tClose);
-    tCard.append(tTitle, tDesc, tBenefits, tSupportRow, tInput, tActions);
+    tCard.append(tTitle, tDesc, tBenefits, tSupportRow, tStoreLink, tInput, tActions);
     tModal.appendChild(tCard);
 
     const gFileInput = document.createElement('input');

@@ -28,7 +28,7 @@
     }
     .wrap {
       width: 100%;
-      max-width: 560px;
+      max-width: 580px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -83,11 +83,12 @@
     }
     .key-val {
       font-family: ui-monospace, Consolas, monospace;
-      font-size: 26px;
+      font-size: 21px;
       font-weight: 800;
-      letter-spacing: 2px;
+      letter-spacing: 1px;
       color: #fde047;
       margin: 6px 0;
+      word-break: break-all;
     }
     .zalo-msg {
       margin-top: 14px;
@@ -113,18 +114,18 @@
 <body>
   <div class="wrap">
     <span class="badge">NỘI BỘ CHỦ SHOP · KHÔNG GỬI FILE NÀY CHO KHÁCH</span>
-    <h1>Tạo Mã Mở Khóa SnapChi iOS (PA 3)</h1>
-    <p>Nhập 4 số cuối SĐT khách (hoặc 4 ký tự gợi nhớ) để sinh mã mở khóa offline cho bản SnapChi chạy trên Cloudflare Pages.</p>
+    <h1>Tạo Mã Mở Khóa SnapChi iOS (Gắn SĐT Khách)</h1>
+    <p>Nhập đầy đủ SĐT khách hàng (10–11 số) để sinh mã mở khóa trọn đời gắn theo SĐT giúp bảo hành đổi máy và hạn chế chia sẻ công khai.</p>
 
-    <label for="tag-input">4 số cuối SĐT / Mã khách (VD: 1951 hoặc MINH)</label>
-    <input id="tag-input" type="text" maxlength="12" placeholder="Nhập 4 số cuối SĐT khách..." value="1951" oninput="renderKey()" />
+    <label for="tag-input">Số điện thoại đầy đủ của khách (VD: 0981641951)</label>
+    <input id="tag-input" type="text" maxlength="16" placeholder="Nhập SĐT khách (VD: 0981641951)..." value="0981641951" oninput="renderKey()" />
 
     <label for="url-input">Tên miền SnapChi trên Cloudflare Pages của bạn</label>
     <input id="url-input" type="text" value="snapchi.pages.dev" oninput="renderKey()" />
 
     <div class="key-box">
-      <div style="font-size:12px; color:#94a3b8">MÃ MỞ KHÓA OFFLINE</div>
-      <div class="key-val" id="key-out">SNAP-1951-XXXX</div>
+      <div style="font-size:12px; color:#94a3b8">MÃ MỞ KHÓA GẮN SĐT KHÁCH</div>
+      <div class="key-val" id="key-out">SNAP-0981641951-XXXX</div>
       <div class="row" style="margin-top:10px">
         <button class="btn-primary" onclick="copyOnlyKey()">Copy chỉ mã</button>
         <button class="btn-sec" onclick="copyZaloMsg()">Copy tin bàn giao Zalo</button>
@@ -150,7 +151,7 @@
 
     function normalizeTag(raw) {
       const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      return cleaned.length < 4 ? cleaned.padEnd(4, 'X') : cleaned.slice(0, 4);
+      return cleaned.length < 4 ? cleaned.padEnd(4, 'X') : cleaned.slice(0, 12);
     }
 
     function computeChecksum(tag) {
@@ -175,14 +176,14 @@
       document.getElementById('key-out').textContent = key;
       document.getElementById('zalo-out').textContent =
 `Cảm ơn bạn đã mua đứt SnapChi v1.3 tại G-Store AI!
-- Link mở app trên iPhone (Safari): ${url}
-- Mã mở khóa bản đầy đủ của bạn: ${key}
+- Link mở app trên iPhone: ${url}
+- Mã mở khóa trọn đời gắn theo SĐT của bạn: ${key}
 
-Cách cài nhanh trong 30 giây trên iPhone:
-1. Mở link trên bằng trình duyệt Safari.
-2. Bấm nút Chia sẻ (biểu tượng mũi tên lên ở đáy màn hình) -> chọn "Thêm vào Màn hình chính" để dùng toàn màn hình & chạy offline.
-3. Mở biểu tượng SnapChi ngoài màn hình chính -> vào Cài đặt (⚙) -> tab Dữ liệu -> nhập mã ${key} và bấm Mở khóa.
-(Hãy giữ lại tin nhắn này phòng khi bạn đổi máy sau này nhé!)`;
+Cách cài nhanh trong 30 giây trên iPhone (giữ nguyên ảnh chụp thử):
+1. Nếu bấm từ Zalo, chạm dấu 3 chấm (⋯) góc phải trên → chọn "Mở bằng Safari" trước.
+2. Trong Safari, bấm nút Chia sẻ (↑) ở đáy màn hình → kéo danh sách lên → chọn "Thêm vào Màn hình chính" → bấm "Thêm".
+3. Đóng Safari, mở biểu tượng SnapChi ngoài Màn hình chính → bấm "Nhập mã / Mua" ở đầu màn hình (hoặc vào Cài đặt ⚙ → Bản quyền & Sao lưu) → dán mã ${key} và bấm Mở khóa.
+(Mã được gắn riêng theo SĐT của bạn để bảo hành khi đổi máy, bạn nhớ giữ lại tin nhắn này và hạn chế chia sẻ ra ngoài nhé!)`;
     }
 
     function copyOnlyKey() {
