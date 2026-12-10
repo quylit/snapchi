@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Công Cụ Tạo Mã Mở Khóa SnapChi iOS (Nội Bộ G-Store AI)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #e14b80;
+      --accent-hover: #f43f5e;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.35);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(225, 75, 128, .18);
+      color: #fda4af;
+      border: 1px solid rgba(225, 75, 128, .4);
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    p { margin: 0 0 18px; color: var(--muted); font-size: 13.5px; }
+    label { display: block; font-size: 12.5px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 15px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; gap: 10px; }
+    button {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: none;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-sec { background: #334155; color: #f8fafc; }
+    .btn-sec:hover { background: #475569; }
+    .key-box {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 12px;
+      background: #0b1220;
+      border: 1px dashed #475569;
+      text-align: center;
+    }
+    .key-val {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #fde047;
+      margin: 6px 0;
+    }
+    .zalo-msg {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--ok);
+      min-height: 18px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">NỘI BỘ CHỦ SHOP · KHÔNG GỬI FILE NÀY CHO KHÁCH</span>
+    <h1>Tạo Mã Mở Khóa SnapChi iOS (PA 3)</h1>
+    <p>Nhập 4 số cuối SĐT khách (hoặc 4 ký tự gợi nhớ) để sinh mã mở khóa offline cho bản SnapChi chạy trên Cloudflare Pages.</p>
+
+    <label for="tag-input">4 số cuối SĐT / Mã khách (VD: 1951 hoặc MINH)</label>
+    <input id="tag-input" type="text" maxlength="12" placeholder="Nhập 4 số cuối SĐT khách..." value="1951" oninput="renderKey()" />
+
+    <label for="url-input">Tên miền SnapChi trên Cloudflare Pages của bạn</label>
+    <input id="url-input" type="text" value="snapchi.pages.dev" oninput="renderKey()" />
+
+    <div class="key-box">
+      <div style="font-size:12px; color:#94a3b8">MÃ MỞ KHÓA OFFLINE</div>
+      <div class="key-val" id="key-out">SNAP-1951-XXXX</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn-primary" onclick="copyOnlyKey()">Copy chỉ mã</button>
+        <button class="btn-sec" onclick="copyZaloMsg()">Copy tin bàn giao Zalo</button>
+      </div>
+    </div>
+
+    <div class="zalo-msg" id="zalo-out"></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const LICENSE_SALT = 'GSTORE-SNAPCHI-V13-IOS-2026';
+    const CHECKSUM_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+    function fnv1a32(input) {
+      let hash = 0x811c9dc5;
+      for (let i = 0; i < input.length; i += 1) {
+        hash ^= input.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+      }
+      return hash >>> 0;
+    }
+
+    function normalizeTag(raw) {
+      const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      return cleaned.length < 4 ? cleaned.padEnd(4, 'X') : cleaned.slice(0, 4);
+    }
+
+    function computeChecksum(tag) {
+      const cleanTag = normalizeTag(tag);
+      const h1 = fnv1a32(`${LICENSE_SALT}:${cleanTag}`);
+      const h2 = fnv1a32(`${cleanTag}:${LICENSE_SALT}:${h1.toString(16)}`);
+      const base = CHECKSUM_ALPHABET.length;
+      return (
+        CHECKSUM_ALPHABET[h1 % base] +
+        CHECKSUM_ALPHABET[Math.floor(h1 / base) % base] +
+        CHECKSUM_ALPHABET[h2 % base] +
+        CHECKSUM_ALPHABET[Math.floor(h2 / base) % base]
+      );
+    }
+
+    function renderKey() {
+      const rawTag = document.getElementById('tag-input').value;
+      const host = document.getElementById('url-input').value.trim() || 'snapchi.pages.dev';
+      const url = host.includes('://') ? host : ('https://' + host);
+      const tag = normalizeTag(rawTag);
+      const key = `SNAP-${tag}-${computeChecksum(tag)}`;
+      document.getElementById('key-out').textContent = key;
+      document.getElementById('zalo-out').textContent =
+`Cảm ơn bạn đã mua đứt SnapChi v1.3 tại G-Store AI!
+- Link mở app trên iPhone (Safari): ${url}
+- Mã mở khóa bản đầy đủ của bạn: ${key}
+
+Cách cài nhanh trong 30 giây trên iPhone:
+1. Mở link trên bằng trình duyệt Safari.
+2. Bấm nút Chia sẻ (biểu tượng mũi tên lên ở đáy màn hình) -> chọn "Thêm vào Màn hình chính" để dùng toàn màn hình & chạy offline.
+3. Mở biểu tượng SnapChi ngoài màn hình chính -> vào Cài đặt (⚙) -> tab Dữ liệu -> nhập mã ${key} và bấm Mở khóa.
+(Hãy giữ lại tin nhắn này phòng khi bạn đổi máy sau này nhé!)`;
+    }
+
+    function copyOnlyKey() {
+      const k = document.getElementById('key-out').textContent;
+      navigator.clipboard?.writeText(k).catch(() => {});
+      document.getElementById('status').textContent = 'Đã sao chép mã: ' + k;
+    }
+
+    function copyZaloMsg() {
+      const msg = document.getElementById('zalo-out').textContent;
+      navigator.clipboard?.writeText(msg).catch(() => {});
+      document.getElementById('status').textContent = 'Đã sao chép tin nhắn bàn giao Zalo!';
+    }
+
+    renderKey();
+  </script>
+</body>
+</html>

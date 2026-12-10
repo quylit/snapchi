@@ -1,5 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  TRIAL_MAX_EXPENSES,
+  generateLicenseKey,
+  normalizeTag,
+  verifyLicenseKey,
+} from '../../src/core/license';
 import { createMailocketCore } from '../../src/core/store';
 
 const SAMPLE_IMG =
@@ -963,5 +969,32 @@ describe('Mailocket Layer 1 — 16 Unit Test Suites & Fast-Check Fuzzing (V1.2)'
     expect(core.parseAmountInput('45.5k')).toMatchObject({ ok: true, amount: 45_500 });
     expect(core.parseAmountInput('1.2tr')).toMatchObject({ ok: true, amount: 1_200_000 });
     expect(core.parseAmountInput('50000')).toMatchObject({ ok: true, amount: 50_000 });
+  });
+
+  it('Bo 17: Ma mo khoa offline PA 3 cho iOS PWA (sinh ma, xac thuc & tu choi ma sai)', () => {
+    expect(TRIAL_MAX_EXPENSES).toBe(5);
+    expect(normalizeTag('1951')).toBe('1951');
+    expect(normalizeTag('ab')).toBe('ABXX');
+
+    const key1 = generateLicenseKey('1951');
+    const key2 = generateLicenseKey('minh');
+    expect(key1).toMatch(/^SNAP-1951-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
+    expect(key2).toMatch(/^SNAP-MINH-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
+
+    expect(verifyLicenseKey(key1)).toEqual({ ok: true, normalized: key1, tag: '1951' });
+    expect(verifyLicenseKey(`  ${key1.toLowerCase()}  `)).toEqual({
+      ok: true,
+      normalized: key1,
+      tag: '1951',
+    });
+    expect(verifyLicenseKey(key1.replace(/-/g, ''))).toEqual({
+      ok: true,
+      normalized: key1,
+      tag: '1951',
+    });
+
+    expect(verifyLicenseKey('SNAP-1951-0000')).toEqual({ ok: false });
+    expect(verifyLicenseKey('INVALID-KEY')).toEqual({ ok: false });
+    expect(verifyLicenseKey('')).toEqual({ ok: false });
   });
 });

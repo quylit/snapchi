@@ -5,7 +5,17 @@ import {
   getUiText
 } from '../core/i18n';
 import {
+  TRIAL_MAX_EXPENSES,
+  activateLicenseKey,
+  canExportBackup,
+  canSaveMoreExpenses,
+  getLicenseState,
+} from '../core/license';
+import {
+  isInAppBrowser,
+  isIosWeb,
   isNativeAndroid,
+  isStandalonePwa,
   registerAndroidBackHandler,
   saveOrShareImage,
   saveOrShareTextFile,
@@ -40,6 +50,68 @@ import {
 } from './photoCanvas';
 import './styles.css';
 import { createSummaryView } from './summaryView';
+
+const SUPPORT_ZALO_PHONE = '0981641951';
+const SUPPORT_ZALO_URL = ['https:/', 'zalo.me', SUPPORT_ZALO_PHONE].join('/');
+const SUPPORT_MESSENGER_URL = ['https:/', 'www.facebook.com', 'quyetchienquyetthangk63', ''].join('/');
+
+interface WallpaperPreset {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+  swatch: string;
+  dataUrl: string | null;
+}
+
+function svgToDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const WALLPAPER_PRESETS: WallpaperPreset[] = [
+  {
+    id: 'DEFAULT',
+    labelVi: 'Nền mặc định',
+    labelEn: 'Default backdrop',
+    swatch: 'linear-gradient(135deg, #272a30 0%, #4b505c 100%)',
+    dataUrl: null
+  },
+  {
+    id: 'NIGHT_BOKEH',
+    labelVi: 'Đêm lấp lánh',
+    labelEn: 'Starry night',
+    swatch: 'linear-gradient(135deg, #1b1530 0%, #5b2d6f 60%, #ffb84d 100%)',
+    dataUrl: svgToDataUrl(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 760"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#141126"/><stop offset="55%" stop-color="#291a3d"/><stop offset="100%" stop-color="#181224"/></linearGradient></defs><rect width="400" height="760" fill="url(#g)"/><circle cx="72" cy="140" r="68" fill="#ff7eb3" fill-opacity="0.22"/><circle cx="335" cy="240" r="90" fill="#ffd166" fill-opacity="0.18"/><circle cx="95" cy="540" r="95" fill="#9b5de5" fill-opacity="0.24"/><circle cx="320" cy="620" r="76" fill="#ff8fab" fill-opacity="0.2"/><circle cx="195" cy="430" r="34" fill="#ffe6a7" fill-opacity="0.25"/><circle cx="62" cy="360" r="14" fill="#ffffff" fill-opacity="0.35"/><circle cx="310" cy="480" r="10" fill="#ffe082" fill-opacity="0.5"/><circle cx="245" cy="120" r="8" fill="#ffffff" fill-opacity="0.4"/></svg>'
+    )
+  },
+  {
+    id: 'CLOUD_PINK',
+    labelVi: 'Mây hồng pastel',
+    labelEn: 'Pastel clouds',
+    swatch: 'linear-gradient(135deg, #ffd6e7 0%, #ff9ec2 100%)',
+    dataUrl: svgToDataUrl(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 760"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffeaf2"/><stop offset="55%" stop-color="#ffd5e5"/><stop offset="100%" stop-color="#f7d6f5"/></linearGradient></defs><rect width="400" height="760" fill="url(#g)"/><circle cx="80" cy="180" r="78" fill="#ffffff" fill-opacity="0.55"/><circle cx="150" cy="195" r="56" fill="#ffffff" fill-opacity="0.5"/><circle cx="320" cy="460" r="86" fill="#ffffff" fill-opacity="0.52"/><circle cx="245" cy="480" r="58" fill="#ffffff" fill-opacity="0.46"/><circle cx="90" cy="640" r="88" fill="#ffffff" fill-opacity="0.5"/><circle cx="325" cy="150" r="12" fill="#e14b80" fill-opacity="0.26"/><circle cx="66" cy="440" r="10" fill="#e14b80" fill-opacity="0.22"/><circle cx="290" cy="645" r="14" fill="#a855f7" fill-opacity="0.2"/></svg>'
+    )
+  },
+  {
+    id: 'WARM_BLOOM',
+    labelVi: 'Kem hoa nhí',
+    labelEn: 'Warm blossom',
+    swatch: 'linear-gradient(135deg, #fbf0d9 0%, #f5c98f 100%)',
+    dataUrl: svgToDataUrl(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 760"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fdf7ea"/><stop offset="100%" stop-color="#f6e3c2"/></linearGradient></defs><rect width="400" height="760" fill="url(#g)"/><circle cx="330" cy="130" r="84" fill="#f5b971" fill-opacity="0.24"/><circle cx="75" cy="520" r="96" fill="#f4a261" fill-opacity="0.2"/><circle cx="310" cy="640" r="72" fill="#e9c46a" fill-opacity="0.26"/><circle cx="110" cy="210" r="18" fill="#ffffff" fill-opacity="0.6"/><circle cx="295" cy="420" r="22" fill="#ffffff" fill-opacity="0.55"/><circle cx="195" cy="600" r="14" fill="#e76f51" fill-opacity="0.18"/></svg>'
+    )
+  },
+  {
+    id: 'MINT_BREEZE',
+    labelVi: 'Xanh bạc hà',
+    labelEn: 'Mint breeze',
+    swatch: 'linear-gradient(135deg, #d7f5e8 0%, #7fd3b5 100%)',
+    dataUrl: svgToDataUrl(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 760"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#eafaf3"/><stop offset="100%" stop-color="#c9efe0"/></linearGradient></defs><rect width="400" height="760" fill="url(#g)"/><path d="M0 490 Q110 430 220 490 T400 475 L400 760 L0 760 Z" fill="#ffffff" fill-opacity="0.45"/><path d="M0 590 Q130 535 260 595 T400 580 L400 760 L0 760 Z" fill="#9de0c5" fill-opacity="0.3"/><circle cx="88" cy="160" r="56" fill="#ffffff" fill-opacity="0.5"/><circle cx="325" cy="285" r="44" fill="#81d8b8" fill-opacity="0.28"/><circle cx="290" cy="130" r="16" fill="#ffffff" fill-opacity="0.65"/></svg>'
+    )
+  }
+];
 
 interface UiState {
   frameCount: number;
@@ -173,6 +245,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let flipBtnEl: HTMLButtonElement | null = null;
   let swipeFeedBtnEl: HTMLButtonElement | null = null;
   let openGridBtnEl: HTMLButtonElement | null = null;
+  let vfDeckTitleEl: HTMLElement | null = null;
+  let vfDeckMottoEl: HTMLElement | null = null;
+  let vfRecentStripEl: HTMLElement | null = null;
+  let vfBgLabelEl: HTMLElement | null = null;
+  let vfBgSwatchRowEl: HTMLElement | null = null;
+  let vfBgPhotoBtnEl: HTMLButtonElement | null = null;
+  let bgFileInputEl: HTMLInputElement | null = null;
 
   let composeBox: HTMLElement | null = null;
   let composeImg: HTMLImageElement | null = null;
@@ -186,6 +265,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let composeCatRow: HTMLElement | null = null;
   let saveExpenseBtn: HTMLButtonElement | null = null;
   let downloadPhotoBtn: HTMLButtonElement | null = null;
+  let sharePhotoBtnEl: HTMLButtonElement | null = null;
   let retakePhotoBtn: HTMLButtonElement | null = null;
 
   let historyPanel: HTMLElement | null = null;
@@ -267,12 +347,44 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
   let geminiStatusEl: HTMLElement | null = null;
   let setBackupHeading: HTMLElement | null = null;
   let backupExportBtn: HTMLButtonElement | null = null;
+  let shareBackupBtnEl: HTMLButtonElement | null = null;
+  let backupModeHintEl: HTMLElement | null = null;
   let mergeModeBtn: HTMLButtonElement | null = null;
   let replaceModeBtn: HTMLButtonElement | null = null;
   let backupImportBtn: HTMLButtonElement | null = null;
+  let privacyNoteEl: HTMLElement | null = null;
   let safariToggleBtn: HTMLButtonElement | null = null;
   let safariStepsCard: HTMLElement | null = null;
   let safariOlEl: HTMLOListElement | null = null;
+
+  const IOS_INSTALL_DISMISS_KEY = 'snapchi_ios_a2hs_dismissed_v1';
+  let iosInAppDismissed = false;
+  let cameraDenied = false;
+  let trialModalOpen = false;
+  let trialModalReason: 'LIMIT' | 'BACKUP' | 'MANUAL' = 'LIMIT';
+  let iosInstallBannerEl: HTMLElement | null = null;
+  let iosInstallMsgEl: HTMLElement | null = null;
+  let trialStripEl: HTMLElement | null = null;
+  let trialStripMsgEl: HTMLElement | null = null;
+  let trialStripBtnEl: HTMLButtonElement | null = null;
+  let licenseCardEl: HTMLElement | null = null;
+  let licenseHeadingEl: HTMLElement | null = null;
+  let licenseStatusEl: HTMLElement | null = null;
+  let licenseRowEl: HTMLElement | null = null;
+  let licenseInputEl: HTMLInputElement | null = null;
+  let licenseActivateBtnEl: HTMLButtonElement | null = null;
+  let licenseContactRowEl: HTMLElement | null = null;
+  let licenseZaloLinkEl: HTMLAnchorElement | null = null;
+  let licenseMsgLinkEl: HTMLAnchorElement | null = null;
+  let trialModalEl: HTMLElement | null = null;
+  let trialModalTitleEl: HTMLElement | null = null;
+  let trialModalDescEl: HTMLElement | null = null;
+  let trialModalBenefitsEl: HTMLUListElement | null = null;
+  let trialModalZaloLinkEl: HTMLAnchorElement | null = null;
+  let trialModalMsgLinkEl: HTMLAnchorElement | null = null;
+  let trialModalInputEl: HTMLInputElement | null = null;
+  let trialModalUnlockBtnEl: HTMLButtonElement | null = null;
+  let trialModalCloseBtnEl: HTMLButtonElement | null = null;
 
   const ensureValidUiCategories = (snap: StoreSnapshot): void => {
     const cats = snap.settings.categories;
@@ -768,6 +880,10 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     if (setBackupHeading) setBackupHeading.textContent = t.setBackupTitle;
     if (backupExportBtn) backupExportBtn.textContent = t.setBackupExport;
+    if (shareBackupBtnEl) {
+      shareBackupBtnEl.textContent =
+        lang === 'EN' ? 'Share backup (Zalo / Drive)' : 'Chia sẻ sao lưu (Zalo / Drive)';
+    }
     if (mergeModeBtn) {
       mergeModeBtn.textContent = t.setBackupMerge;
       mergeModeBtn.classList.toggle('is-active', snap.settings.preferBackupMode === 'MERGE');
@@ -776,7 +892,24 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       replaceModeBtn.textContent = t.setBackupReplace;
       replaceModeBtn.classList.toggle('is-active', snap.settings.preferBackupMode === 'REPLACE');
     }
+    if (backupModeHintEl) {
+      const isReplace = snap.settings.preferBackupMode === 'REPLACE';
+      backupModeHintEl.textContent = isReplace
+        ? lang === 'EN'
+          ? 'Warning: "Replace all" erases current photos on this device and keeps only the backup file.'
+          : 'Cảnh báo: "Thay thế toàn bộ" sẽ xóa ảnh đang có trên máy và chỉ giữ ảnh trong tệp sao lưu.'
+        : lang === 'EN'
+          ? 'Recommended: "Merge" keeps current photos and only adds missing items from the backup.'
+          : 'Khuyên dùng: "Gộp thêm" giữ nguyên ảnh cũ trên máy và chỉ thêm các khoản còn thiếu.';
+      backupModeHintEl.classList.toggle('is-danger', isReplace);
+    }
     if (backupImportBtn) backupImportBtn.textContent = t.setBackupImport;
+    if (privacyNoteEl) {
+      privacyNoteEl.textContent =
+        lang === 'EN'
+          ? '🔒 Privacy: Photos & logs stay 100% on your phone (never uploaded unless you add your own AI key).'
+          : '🔒 Riêng tư: Ảnh & sổ chi tiêu lưu 100% trên máy bạn, không đẩy lên mạng (chỉ gửi ảnh đọc chữ khi bạn tự gắn mã AI).';
+    }
     if (safariToggleBtn) {
       safariToggleBtn.textContent = t.setSafariToggle;
       safariToggleBtn.classList.toggle('is-active', uiState.safariGuideOpen);
@@ -789,6 +922,110 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         const li = document.createElement('li');
         li.textContent = stepText;
         safariOlEl.appendChild(li);
+      }
+    }
+  };
+
+  const renderViewfinderLowerDeck = (snap: StoreSnapshot): void => {
+    const lang = snap.settings.language;
+    const isEn = lang === 'EN';
+
+    if (vfDeckTitleEl) {
+      vfDeckTitleEl.textContent = isEn ? 'Recent captures' : 'Vừa chụp gần đây';
+    }
+    if (vfDeckMottoEl) {
+      vfDeckMottoEl.textContent =
+        snap.settings.mottoVi ||
+        (isEn ? 'Snap & track gently 🎀' : 'Chi tiêu gọn xinh mỗi ngày 🎀');
+    }
+
+    if (vfRecentStripEl) {
+      vfRecentStripEl.innerHTML = '';
+      const recentItems = snap.expenses.slice(0, 4);
+      const emptyIcons = ['📷', '🍜', '🧋', '✨'];
+      const emptyHintsVi = ['Chụp ngay', 'Ăn uống', 'Trà sữa', 'Lưu nhớ'];
+      const emptyHintsEn = ['Snap', 'Food', 'Drink', 'Memory'];
+
+      for (let i = 0; i < 4; i += 1) {
+        const exp = recentItems[i];
+        if (exp) {
+          const tile = document.createElement('button');
+          tile.type = 'button';
+          tile.className = 'vf-recent-tile';
+          tile.setAttribute(
+            'aria-label',
+            isEn
+              ? `View expense ${core.formatCompactVnd(exp.amount)}`
+              : `Xem khoản chi ${core.formatCompactVnd(exp.amount)}`
+          );
+          const img = document.createElement('img');
+          img.src = exp.bakedImageDataUrl || exp.imageDataUrl;
+          img.alt = exp.note || core.formatCompactVnd(exp.amount);
+          const amt = document.createElement('span');
+          amt.className = 'vf-recent-amt';
+          amt.textContent = core.formatCompactVnd(exp.amount);
+          tile.append(img, amt);
+          tile.addEventListener('click', () => {
+            uiState.feedIndex = i;
+            uiState.activeView = 'HISTORY_FEED';
+            uiState.isEditingExpense = false;
+            renderAll(latestSnapshot);
+          });
+          vfRecentStripEl.appendChild(tile);
+        } else {
+          const slot = document.createElement('button');
+          slot.type = 'button';
+          slot.className = 'vf-recent-slot-empty';
+          slot.setAttribute(
+            'aria-label',
+            isEn ? 'Capture new spending photo' : 'Chụp ảnh chi tiêu mới'
+          );
+          const ico = document.createElement('div');
+          ico.textContent = emptyIcons[i] ?? '📷';
+          const lbl = document.createElement('span');
+          lbl.textContent = (isEn ? emptyHintsEn[i] : emptyHintsVi[i]) ?? '';
+          slot.append(ico, lbl);
+          slot.addEventListener('click', () => {
+            shutterBtnEl?.click();
+          });
+          vfRecentStripEl.appendChild(slot);
+        }
+      }
+    }
+
+    if (vfBgLabelEl) {
+      vfBgLabelEl.textContent = isEn ? 'Backdrop' : 'Nền';
+    }
+    if (vfBgPhotoBtnEl) {
+      vfBgPhotoBtnEl.textContent = isEn ? '🖼 Photo' : '🖼 Ảnh máy';
+    }
+    if (vfBgSwatchRowEl) {
+      vfBgSwatchRowEl.innerHTML = '';
+      const currentBg = snap.settings.customBgDataUrl;
+      for (const preset of WALLPAPER_PRESETS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive =
+          preset.dataUrl === null ? !currentBg : currentBg === preset.dataUrl;
+        btn.className = isActive ? 'vf-bg-swatch is-active' : 'vf-bg-swatch';
+        btn.style.background = preset.swatch;
+        const label = isEn ? preset.labelEn : preset.labelVi;
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        btn.addEventListener('click', () => {
+          void core.setCustomBackground(preset.dataUrl).then(() => {
+            setToast(
+              preset.dataUrl === null
+                ? isEn
+                  ? 'Restored default backdrop.'
+                  : 'Đã về nền mặc định.'
+                : isEn
+                  ? `Applied backdrop: ${preset.labelEn}`
+                  : `Đã đổi nền: ${preset.labelVi}`
+            );
+          });
+        });
+        vfBgSwatchRowEl.appendChild(btn);
       }
     }
   };
@@ -883,13 +1120,16 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     }
     if (saveExpenseBtn) saveExpenseBtn.textContent = t.saveExpense;
     if (downloadPhotoBtn) downloadPhotoBtn.textContent = t.downloadPhoto;
+    if (sharePhotoBtnEl) sharePhotoBtnEl.textContent = lang === 'EN' ? 'Share' : 'Chia sẻ';
     if (retakePhotoBtn) retakePhotoBtn.textContent = t.retakePhoto;
 
     if (isCapture) {
       const isVf = uiState.captureStage === 'VIEWFINDER';
       viewfinderBox?.classList.toggle('is-hidden', !isVf);
       composeBox?.classList.toggle('is-hidden', isVf);
-      if (!isVf && composeImg) {
+      if (isVf) {
+        renderViewfinderLowerDeck(snap);
+      } else if (composeImg) {
         composeImg.src = uiState.draftImageDataUrl;
         capCenterBtn?.classList.toggle('is-active', uiState.captionPosition === 'CENTER');
         capBottomBtn?.classList.toggle('is-active', uiState.captionPosition === 'BOTTOM');
@@ -908,7 +1148,149 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
       renderSettings(snap);
     }
 
+    renderLicenseUi(snap.settings.language, snap.expenses.length);
     publishSimState();
+  };
+
+  const renderLicenseUi = (lang: AppLanguage, expenseCount: number): void => {
+    const isEn = lang === 'EN';
+
+    let dismissed = false;
+    try {
+      dismissed = window.localStorage.getItem(IOS_INSTALL_DISMISS_KEY) === '1';
+    } catch {
+      dismissed = false;
+    }
+    const inApp = isInAppBrowser();
+    const showIosBanner =
+      isIosWeb() && !isStandalonePwa() && (inApp ? !iosInAppDismissed : !dismissed);
+    iosInstallBannerEl?.classList.toggle('is-hidden', !showIosBanner);
+    if (iosInstallMsgEl) {
+      if (inApp) {
+        iosInstallMsgEl.textContent = isEn
+          ? 'Opened in Zalo/app browser: tap ⋯ → "Open in Safari" first to install.'
+          : 'Đang mở trong Zalo/app khác: bấm ⋯ → chọn "Mở bằng Safari" rồi mới thêm ra Màn hình chính.';
+      } else {
+        iosInstallMsgEl.textContent = isEn
+          ? 'Install first: tap Share (↑) → scroll up → Add to Home Screen, then open the icon.'
+          : 'Cài trước khi chụp: bấm Chia sẻ (↑) → kéo lên chọn "Thêm vào Màn hình chính" rồi mở ngoài màn hình.';
+      }
+    }
+
+    const lic = getLicenseState();
+    const isTrial = lic.status === 'TRIAL';
+    const used = Math.min(expenseCount, TRIAL_MAX_EXPENSES);
+
+    trialStripEl?.classList.toggle('is-hidden', !isTrial);
+    if (isTrial) {
+      if (trialStripMsgEl) {
+        trialStripMsgEl.textContent = isEn
+          ? `Trial: ${used}/${TRIAL_MAX_EXPENSES} photos`
+          : `Dùng thử: ${used}/${TRIAL_MAX_EXPENSES} ảnh`;
+      }
+      if (trialStripBtnEl) {
+        trialStripBtnEl.textContent = isEn ? 'Unlock / Buy' : 'Nhập mã / Mua';
+      }
+    }
+
+    const showLicCard = lic.status !== 'NATIVE_FULL';
+    licenseCardEl?.classList.toggle('is-hidden', !showLicCard);
+    if (showLicCard) {
+      if (licenseHeadingEl) {
+        licenseHeadingEl.textContent = isEn ? 'SnapChi Web / iOS License' : 'Bản quyền SnapChi Web / iOS';
+      }
+      if (lic.status === 'UNLOCKED') {
+        if (licenseStatusEl) {
+          licenseStatusEl.textContent = isEn
+            ? `Full version unlocked (${lic.maskedKey ?? 'ACTIVE'}) · Unlimited.`
+            : `Đã mở khóa bản đầy đủ (${lic.maskedKey ?? 'FULL'}) · Dùng không giới hạn.`;
+        }
+        licenseRowEl?.classList.add('is-hidden');
+        licenseContactRowEl?.classList.add('is-hidden');
+      } else {
+        if (licenseStatusEl) {
+          licenseStatusEl.textContent = isEn
+            ? `Trial mode: ${used}/${TRIAL_MAX_EXPENSES} photos used. Enter your G-Store AI key for unlimited offline use.`
+            : `Bản dùng thử: đã lưu ${used}/${TRIAL_MAX_EXPENSES} ảnh. Nhập mã G-Store AI để mở khóa trọn đời (giữ nguyên ảnh đã chụp).`;
+        }
+        licenseRowEl?.classList.remove('is-hidden');
+        licenseContactRowEl?.classList.remove('is-hidden');
+        if (licenseInputEl) {
+          licenseInputEl.placeholder = 'SNAP-XXXX-YYYY';
+        }
+        if (licenseActivateBtnEl) {
+          licenseActivateBtnEl.textContent = isEn ? 'Unlock' : 'Mở khóa';
+        }
+        if (licenseZaloLinkEl) {
+          licenseZaloLinkEl.textContent = isEn
+            ? `Zalo ${SUPPORT_ZALO_PHONE}`
+            : `Nhắn Zalo ${SUPPORT_ZALO_PHONE}`;
+        }
+        if (licenseMsgLinkEl) {
+          licenseMsgLinkEl.textContent = isEn ? 'Messenger' : 'Nhắn Messenger';
+        }
+      }
+    }
+
+    trialModalEl?.classList.toggle('is-hidden', !trialModalOpen);
+    if (trialModalOpen) {
+      if (trialModalTitleEl) {
+        if (trialModalReason === 'BACKUP') {
+          trialModalTitleEl.textContent = isEn
+            ? 'Unlock to export backup'
+            : 'Mở khóa để xuất tệp sao lưu';
+        } else if (trialModalReason === 'MANUAL') {
+          trialModalTitleEl.textContent = isEn
+            ? 'Unlock SnapChi Full'
+            : 'Mở khóa SnapChi bản đầy đủ';
+        } else {
+          trialModalTitleEl.textContent = isEn
+            ? `Trial limit (${TRIAL_MAX_EXPENSES} photos) reached`
+            : `Đã hết ${TRIAL_MAX_EXPENSES} ảnh dùng thử`;
+        }
+      }
+      if (trialModalDescEl) {
+        trialModalDescEl.textContent = isEn
+          ? 'One-time purchase — enter your G-Store AI key (SNAP-XXXX-YYYY) to keep all trial photos & unlock forever:'
+          : 'Mua đứt 1 lần dùng mãi mãi — nhập mã từ G-Store AI (SNAP-XXXX-YYYY) để giữ nguyên ảnh đã chụp & mở khóa trọn đời:';
+      }
+      if (trialModalBenefitsEl) {
+        const items = isEn
+          ? [
+              'Unlimited photos & full backup/restore anytime',
+              '100% offline & private — photos stay on your phone',
+              'No ads, no monthly subscription',
+            ]
+          : [
+              'Chụp không giới hạn ảnh & sao lưu/khôi phục khi đổi máy',
+              'Lưu 100% trên máy bạn — không đẩy ảnh lên mạng',
+              'Không quảng cáo · Không thu phí hàng tháng',
+            ];
+        trialModalBenefitsEl.innerHTML = '';
+        for (const text of items) {
+          const li = document.createElement('li');
+          li.textContent = text;
+          trialModalBenefitsEl.appendChild(li);
+        }
+      }
+      if (trialModalZaloLinkEl) {
+        trialModalZaloLinkEl.textContent = isEn
+          ? `💬 Buy via Zalo (${SUPPORT_ZALO_PHONE})`
+          : `💬 Nhắn Zalo mua mã (${SUPPORT_ZALO_PHONE})`;
+      }
+      if (trialModalMsgLinkEl) {
+        trialModalMsgLinkEl.textContent = isEn ? '💙 Messenger' : '💙 Nhắn Messenger';
+      }
+      if (trialModalInputEl) {
+        trialModalInputEl.placeholder = 'SNAP-XXXX-YYYY';
+      }
+      if (trialModalUnlockBtnEl) {
+        trialModalUnlockBtnEl.textContent = isEn ? 'Unlock now' : 'Mở khóa ngay';
+      }
+      if (trialModalCloseBtnEl) {
+        trialModalCloseBtnEl.textContent = isEn ? 'Later' : 'Để sau';
+      }
+    }
   };
 
   const mount = (root: HTMLElement): void => {
@@ -977,6 +1359,47 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     toastEl.setAttribute('aria-live', 'polite');
     toastBannerEl = toastEl;
 
+    const iosBanner = document.createElement('div');
+    iosBanner.className = 'ios-install-banner is-hidden';
+    const iosMsg = document.createElement('span');
+    iosInstallMsgEl = iosMsg;
+    const iosClose = document.createElement('button');
+    iosClose.type = 'button';
+    iosClose.className = 'ios-install-close';
+    iosClose.setAttribute('aria-label', 'Close');
+    iosClose.textContent = '×';
+    iosClose.addEventListener('click', () => {
+      if (isInAppBrowser()) {
+        iosInAppDismissed = true;
+      } else {
+        try {
+          window.localStorage.setItem(IOS_INSTALL_DISMISS_KEY, '1');
+        } catch {
+          // Ignore storage error
+        }
+      }
+      iosBanner.classList.add('is-hidden');
+    });
+    iosBanner.append(iosMsg, iosClose);
+    iosInstallBannerEl = iosBanner;
+
+    const trialStrip = document.createElement('div');
+    trialStrip.className = 'trial-strip is-hidden';
+    const trialStripMsg = document.createElement('span');
+    trialStripMsg.className = 'trial-strip-msg';
+    trialStripMsgEl = trialStripMsg;
+    const trialStripBtn = document.createElement('button');
+    trialStripBtn.type = 'button';
+    trialStripBtn.className = 'chip-btn is-compact is-active';
+    trialStripBtn.addEventListener('click', () => {
+      trialModalReason = 'MANUAL';
+      trialModalOpen = true;
+      renderAll(latestSnapshot);
+    });
+    trialStripBtnEl = trialStripBtn;
+    trialStrip.append(trialStripMsg, trialStripBtn);
+    trialStripEl = trialStrip;
+
     const capPanel = document.createElement('section');
     capPanel.className = 'view-panel';
     capPanel.setAttribute('aria-label', 'Capture');
@@ -997,17 +1420,30 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     const camDeniedBanner = document.createElement('div');
     camDeniedBanner.className = 'is-hidden';
     camDeniedBanner.style.cssText =
-      'position:absolute;inset:auto 12px 12px 12px;background:rgba(20,16,24,0.88);color:#fff;padding:10px 12px;border-radius:12px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:4;';
+      'position:absolute;inset:auto 10px 10px 10px;background:rgba(20,16,24,0.94);color:#fff;padding:10px 12px;border-radius:14px;font-size:11.5px;line-height:1.35;display:flex;flex-direction:column;gap:8px;z-index:4;border:1px solid rgba(255,255,255,0.18);';
     const camDeniedMsg = document.createElement('span');
     camDeniedMsg.textContent = 'Chưa có quyền Máy ảnh — bật quyền để chụp trực tiếp.';
+    const camDeniedActions = document.createElement('div');
+    camDeniedActions.style.cssText = 'display:flex;gap:6px;';
     const camRetryBtn = document.createElement('button');
     camRetryBtn.type = 'button';
-    camRetryBtn.className = 'chip-btn';
+    camRetryBtn.className = 'chip-btn is-compact is-active';
+    camRetryBtn.style.flex = '1';
     camRetryBtn.textContent = 'Bật lại quyền';
+    const camLibBtn = document.createElement('button');
+    camLibBtn.type = 'button';
+    camLibBtn.className = 'chip-btn is-compact';
+    camLibBtn.style.flex = '1';
+    camLibBtn.textContent = 'Chọn từ Thư viện';
+    let camDeniedCount = 0;
     camRetryBtn.addEventListener('click', () => {
       viewfinder?.retryCamera();
     });
-    camDeniedBanner.append(camDeniedMsg, camRetryBtn);
+    camLibBtn.addEventListener('click', () => {
+      pickGalleryBtnEl?.click();
+    });
+    camDeniedActions.append(camRetryBtn, camLibBtn);
+    camDeniedBanner.append(camDeniedMsg, camDeniedActions);
     vfFrame.appendChild(camDeniedBanner);
 
     const shutterRow = document.createElement('div');
@@ -1036,6 +1472,42 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     shutterRow.append(pickGalleryBtn, shutterBtn, flipBtn);
 
+    const vfLowerDeck = document.createElement('div');
+    vfLowerDeck.className = 'vf-lower-deck';
+
+    const vfDeckHead = document.createElement('div');
+    vfDeckHead.className = 'vf-deck-head';
+    const vfDeckTitle = document.createElement('span');
+    vfDeckTitle.className = 'vf-deck-title';
+    vfDeckTitleEl = vfDeckTitle;
+    const vfDeckMotto = document.createElement('span');
+    vfDeckMotto.className = 'vf-deck-motto';
+    vfDeckMottoEl = vfDeckMotto;
+    vfDeckHead.append(vfDeckTitle, vfDeckMotto);
+
+    const vfRecentStrip = document.createElement('div');
+    vfRecentStrip.className = 'vf-recent-strip';
+    vfRecentStripEl = vfRecentStrip;
+
+    const vfBgBar = document.createElement('div');
+    vfBgBar.className = 'vf-bg-bar';
+    const vfBgLabel = document.createElement('span');
+    vfBgLabel.className = 'vf-bg-label';
+    vfBgLabelEl = vfBgLabel;
+    const vfBgSwatches = document.createElement('div');
+    vfBgSwatches.className = 'vf-bg-swatches';
+    vfBgSwatchRowEl = vfBgSwatches;
+    const vfBgPhotoBtn = document.createElement('button');
+    vfBgPhotoBtn.type = 'button';
+    vfBgPhotoBtn.className = 'vf-bg-photo-btn';
+    vfBgPhotoBtn.addEventListener('click', () => {
+      bgFileInputEl?.click();
+    });
+    vfBgPhotoBtnEl = vfBgPhotoBtn;
+    vfBgBar.append(vfBgLabel, vfBgSwatches, vfBgPhotoBtn);
+
+    vfLowerDeck.append(vfDeckHead, vfRecentStrip, vfBgBar);
+
     const bottomStrip = document.createElement('div');
     bottomStrip.className = 'bottom-nav-strip';
 
@@ -1052,7 +1524,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     openGridBtnEl = openGridBtn;
 
     bottomStrip.append(swipeFeedBtn, openGridBtn);
-    vfBox.append(vfFrame, shutterRow, bottomStrip);
+    vfBox.append(vfFrame, shutterRow, vfLowerDeck, bottomStrip);
 
     const cmpBox = document.createElement('div');
     cmpBox.className = 'view-panel is-hidden';
@@ -1138,6 +1610,8 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     sharePhotoBtn.type = 'button';
     sharePhotoBtn.className = 'secondary-btn';
     sharePhotoBtn.textContent = 'Chia sẻ';
+    sharePhotoBtnEl = sharePhotoBtn;
+    sharePhotoBtnEl = sharePhotoBtn;
 
     const retakeBtn = document.createElement('button');
     retakeBtn.type = 'button';
@@ -1767,7 +2241,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     shareBkpBtn.type = 'button';
     shareBkpBtn.className = 'secondary-btn';
     shareBkpBtn.textContent = 'Chia sẻ sao lưu (Zalo / Drive)';
-    backupCard.append(bkpHeading, expBtn, shareBkpBtn, modeRow, impBtn);
+    shareBackupBtnEl = shareBkpBtn;
+
+    const bkpModeHint = document.createElement('div');
+    bkpModeHint.className = 'backup-mode-hint';
+    backupModeHintEl = bkpModeHint;
+
+    backupCard.append(bkpHeading, expBtn, shareBkpBtn, modeRow, bkpModeHint, impBtn);
 
     const safCard = document.createElement('div');
     safCard.className = isNativeAndroid()
@@ -1788,14 +2268,143 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     safSteps.appendChild(safOl);
     safCard.append(safBtn, safSteps);
 
+    const privNote = document.createElement('div');
+    privNote.className = 'privacy-note';
+    privacyNoteEl = privNote;
+
     const verNote = document.createElement('div');
     verNote.className = 'mini-meta';
     verNote.style.textAlign = 'center';
-    verNote.style.padding = '6px 0 2px';
+    verNote.style.padding = '2px 0';
     verNote.textContent = 'SnapChi v1.3';
 
-    dataPane.append(geminiCard, backupCard, safCard, verNote);
+    const licCard = document.createElement('div');
+    licCard.className = 'surface-card settings-group is-hidden';
+    licenseCardEl = licCard;
+    const licHeading = document.createElement('h2');
+    licHeading.className = 'section-title';
+    licenseHeadingEl = licHeading;
+    const licStatus = document.createElement('div');
+    licStatus.className = 'mini-meta';
+    licenseStatusEl = licStatus;
+    const licRow = document.createElement('div');
+    licRow.className = 'row-inline';
+    licenseRowEl = licRow;
+    const licInput = document.createElement('input');
+    licInput.type = 'text';
+    licInput.maxLength = 24;
+    licInput.className = 'text-input';
+    licInput.autocomplete = 'off';
+    licInput.spellcheck = false;
+    licenseInputEl = licInput;
+    const licBtn = document.createElement('button');
+    licBtn.type = 'button';
+    licBtn.className = 'chip-btn is-active';
+    licenseActivateBtnEl = licBtn;
+    const handleUnlockAttempt = (rawVal: string): void => {
+      const lang = latestSnapshot.settings.language;
+      const res = activateLicenseKey(rawVal);
+      if (res.ok) {
+        if (licenseInputEl) licenseInputEl.value = '';
+        if (trialModalInputEl) trialModalInputEl.value = '';
+        trialModalOpen = false;
+        renderAll(latestSnapshot);
+        setToast(
+          lang === 'EN'
+            ? `Unlocked full version (${res.key}).`
+            : `Đã mở khóa bản đầy đủ (${res.key})!`
+        );
+      } else {
+        setToast(lang === 'EN' ? res.errorEn : res.errorVi);
+      }
+    };
+    licBtn.addEventListener('click', () => handleUnlockAttempt(licInput.value));
+    licRow.append(licInput, licBtn);
+
+    const licContactRow = document.createElement('div');
+    licContactRow.className = 'support-links-row';
+    licenseContactRowEl = licContactRow;
+    const licZalo = document.createElement('a');
+    licZalo.className = 'support-link-btn is-zalo';
+    licZalo.href = SUPPORT_ZALO_URL;
+    licZalo.target = '_blank';
+    licZalo.rel = 'noopener noreferrer';
+    licenseZaloLinkEl = licZalo;
+    const licMsg = document.createElement('a');
+    licMsg.className = 'support-link-btn is-messenger';
+    licMsg.href = SUPPORT_MESSENGER_URL;
+    licMsg.target = '_blank';
+    licMsg.rel = 'noopener noreferrer';
+    licenseMsgLinkEl = licMsg;
+    licContactRow.append(licZalo, licMsg);
+
+    licCard.append(licHeading, licStatus, licRow, licContactRow);
+
+    dataPane.append(licCard, geminiCard, backupCard, safCard, privNote, verNote);
     setPanel.append(setTabBar, displayPane, categoriesPane, dataPane);
+
+    const tModal = document.createElement('div');
+    tModal.className = 'trial-modal-backdrop is-hidden';
+    tModal.setAttribute('role', 'dialog');
+    tModal.setAttribute('aria-modal', 'true');
+    tModal.addEventListener('click', (ev) => {
+      if (ev.target === tModal) {
+        trialModalOpen = false;
+        renderAll(latestSnapshot);
+      }
+    });
+    trialModalEl = tModal;
+    const tCard = document.createElement('div');
+    tCard.className = 'trial-modal-card';
+    const tTitle = document.createElement('h3');
+    tTitle.className = 'trial-modal-title';
+    trialModalTitleEl = tTitle;
+    const tDesc = document.createElement('p');
+    tDesc.className = 'trial-modal-desc';
+    trialModalDescEl = tDesc;
+    const tBenefits = document.createElement('ul');
+    tBenefits.className = 'trial-benefits';
+    trialModalBenefitsEl = tBenefits;
+    const tSupportRow = document.createElement('div');
+    tSupportRow.className = 'support-links-row';
+    const tZalo = document.createElement('a');
+    tZalo.className = 'support-link-btn is-zalo';
+    tZalo.href = SUPPORT_ZALO_URL;
+    tZalo.target = '_blank';
+    tZalo.rel = 'noopener noreferrer';
+    trialModalZaloLinkEl = tZalo;
+    const tMsg = document.createElement('a');
+    tMsg.className = 'support-link-btn is-messenger';
+    tMsg.href = SUPPORT_MESSENGER_URL;
+    tMsg.target = '_blank';
+    tMsg.rel = 'noopener noreferrer';
+    trialModalMsgLinkEl = tMsg;
+    tSupportRow.append(tZalo, tMsg);
+    const tInput = document.createElement('input');
+    tInput.type = 'text';
+    tInput.maxLength = 24;
+    tInput.className = 'text-input';
+    tInput.autocomplete = 'off';
+    tInput.spellcheck = false;
+    trialModalInputEl = tInput;
+    const tActions = document.createElement('div');
+    tActions.className = 'trial-modal-actions';
+    const tUnlock = document.createElement('button');
+    tUnlock.type = 'button';
+    tUnlock.className = 'primary-btn';
+    tUnlock.addEventListener('click', () => handleUnlockAttempt(tInput.value));
+    trialModalUnlockBtnEl = tUnlock;
+    const tClose = document.createElement('button');
+    tClose.type = 'button';
+    tClose.className = 'secondary-btn';
+    tClose.addEventListener('click', () => {
+      trialModalOpen = false;
+      renderAll(latestSnapshot);
+    });
+    trialModalCloseBtnEl = tClose;
+    tActions.append(tUnlock, tClose);
+    tCard.append(tTitle, tDesc, tBenefits, tSupportRow, tInput, tActions);
+    tModal.appendChild(tCard);
 
     const gFileInput = document.createElement('input');
     gFileInput.type = 'file';
@@ -1808,6 +2417,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     bFileInput.hidden = true;
     bFileInput.accept = 'image/*';
     bFileInput.dataset.testid = 'bg-file-input';
+    bgFileInputEl = bFileInput;
 
     const kFileInput = document.createElement('input');
     kFileInput.type = 'file';
@@ -1818,10 +2428,13 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     lcd.append(
       topBar,
       toastEl,
+      iosBanner,
+      trialStrip,
       capPanel,
       histPanel,
       sumHandle.element,
       setPanel,
+      tModal,
       gFileInput,
       bFileInput,
       kFileInput
@@ -1843,13 +2456,30 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     viewfinder = createViewfinderController(canvas, (camStatus) => {
       if (camStatus === 'DENIED') {
+        cameraDenied = true;
+        camDeniedCount += 1;
         const isEn = latestSnapshot.settings.language === 'EN';
-        camDeniedMsg.textContent = isEn
-          ? 'Camera permission denied — allow access to capture.'
-          : 'Bạn đã từ chối quyền Máy ảnh — bấm để bật lại.';
-        camRetryBtn.textContent = isEn ? 'Allow camera' : 'Bật lại quyền';
+        camLibBtn.textContent = isEn ? 'Pick from Library' : 'Chọn từ Thư viện';
+        if (isIosWeb()) {
+          camDeniedMsg.textContent = isEn
+            ? 'Camera blocked on iPhone — open Settings → Safari → Camera → Allow, or pick from Library.'
+            : 'Chưa có quyền Máy ảnh trên iPhone — vào Cài đặt → Safari → Camera → Cho phép (rồi tải lại), hoặc chọn ảnh từ Thư viện.';
+          camRetryBtn.textContent = isEn ? 'Retry' : 'Thử lại';
+        } else if (camDeniedCount >= 2) {
+          camDeniedMsg.textContent = isEn
+            ? 'Camera blocked — open Settings → Apps → SnapChi → Permissions → Camera.'
+            : 'Máy đã khóa hỏi lại — vào Cài đặt → Ứng dụng → SnapChi → Quyền → Máy ảnh để bật.';
+          camRetryBtn.textContent = isEn ? 'Retry' : 'Thử lại';
+        } else {
+          camDeniedMsg.textContent = isEn
+            ? 'Camera permission denied — tap Allow or pick a photo from Library.'
+            : 'Bạn đã từ chối quyền Máy ảnh — bấm để bật lại hoặc chọn ảnh sẵn từ Thư viện.';
+          camRetryBtn.textContent = isEn ? 'Allow camera' : 'Bật lại quyền';
+        }
         camDeniedBanner.classList.remove('is-hidden');
       } else {
+        cameraDenied = false;
+        camDeniedCount = 0;
         camDeniedBanner.classList.add('is-hidden');
       }
     });
@@ -1903,6 +2533,15 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     shutterBtn.addEventListener('click', () => {
       if (!viewfinder) return;
       const lang = latestSnapshot.settings.language;
+      if (cameraDenied && (isNativeAndroid() || isIosWeb())) {
+        camDeniedBanner.classList.remove('is-hidden');
+        setToast(
+          lang === 'EN'
+            ? 'Camera permission needed — allow camera or tap Library.'
+            : 'Chưa có quyền Máy ảnh — bấm "Bật lại quyền" hoặc chọn ảnh từ Thư viện.'
+        );
+        return;
+      }
       uiState.draftImageDataUrl = viewfinder.captureCleanSquare();
       uiState.captureStage = 'COMPOSE';
       audio.playBeep();
@@ -1984,6 +2623,12 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
 
     saveBtn.addEventListener('click', () => {
       const lang = latestSnapshot.settings.language;
+      if (!canSaveMoreExpenses(latestSnapshot.expenses.length)) {
+        trialModalReason = 'LIMIT';
+        trialModalOpen = true;
+        renderAll(latestSnapshot);
+        return;
+      }
       const parsed = core.parseAmountInput(amtInput.value);
       if (!parsed.ok) {
         setToast(parsed.error);
@@ -2026,8 +2671,30 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         noteClean,
         uiState.captionPosition
       ).then((baked) => {
-        void saveOrShareImage(baked, `snapchi-${Date.now()}.jpg`, 'SAVE', 'SnapChi').then(() => {
-          setToast(t.toastSavedPhoto);
+        void saveOrShareImage(baked, `snapchi-${Date.now()}.jpg`, 'SAVE', 'SnapChi').then((res) => {
+          if (res === 'CANCELLED') return;
+          const isEn = latestSnapshot.settings.language === 'EN';
+          if (res === 'GALLERY') {
+            setToast(
+              isEn
+                ? 'Saved to Gallery (SnapChi album).'
+                : 'Đã lưu vào Thư viện ảnh (Album SnapChi).'
+            );
+          } else if (res === 'IOS_SHARE') {
+            setToast(
+              isEn
+                ? 'Choose "Save Image" in the share sheet to save to Photos.'
+                : 'Chọn "Lưu hình ảnh" trong bảng Chia sẻ để lưu vào Ảnh.'
+            );
+          } else if (res === 'DOCUMENTS') {
+            setToast(
+              isEn
+                ? 'Saved in Documents/SnapChi · Tap Share to send'
+                : 'Đã lưu ở Tài liệu/SnapChi · Bấm Chia sẻ để gửi Zalo'
+            );
+          } else {
+            setToast(t.toastSavedPhoto);
+          }
         });
       });
     });
@@ -2044,6 +2711,7 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         uiState.captionPosition
       ).then((baked) => {
         void saveOrShareImage(baked, `snapchi-${Date.now()}.jpg`, 'SHARE', 'SnapChi').then((res) => {
+          if (res === 'CANCELLED') return;
           setToast(
             res === 'SHARED'
               ? lang === 'EN'
@@ -2198,8 +2866,30 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
         `snapchi-${target.id}.jpg`,
         'SAVE',
         'SnapChi'
-      ).then(() => {
-        setToast(t.toastSavedPhoto);
+      ).then((res) => {
+        if (res === 'CANCELLED') return;
+        const isEn = latestSnapshot.settings.language === 'EN';
+        if (res === 'GALLERY') {
+          setToast(
+            isEn
+              ? 'Saved to Gallery (SnapChi album).'
+              : 'Đã lưu vào Thư viện ảnh (Album SnapChi).'
+          );
+        } else if (res === 'IOS_SHARE') {
+          setToast(
+            isEn
+              ? 'Choose "Save Image" in the share sheet to save to Photos.'
+              : 'Chọn "Lưu hình ảnh" trong bảng Chia sẻ để lưu vào Ảnh.'
+          );
+        } else if (res === 'DOCUMENTS') {
+          setToast(
+            isEn
+              ? 'Saved in Documents/SnapChi · Tap Share to send'
+              : 'Đã lưu ở Tài liệu/SnapChi · Bấm Chia sẻ để gửi Zalo'
+          );
+        } else {
+          setToast(t.toastSavedPhoto);
+        }
       });
     });
 
@@ -2350,19 +3040,41 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     });
 
     expBtn.addEventListener('click', () => {
+      if (!canExportBackup()) {
+        trialModalReason = 'BACKUP';
+        trialModalOpen = true;
+        renderAll(latestSnapshot);
+        return;
+      }
       const t = getUiText(latestSnapshot.settings.language);
       const jsonStr = core.exportBackupJson();
       const dayTag = new Date(latestSnapshot.simTime).toISOString().slice(0, 10);
-      void saveOrShareTextFile(jsonStr, `snapchi-backup-${dayTag}.json`, 'SAVE', 'SnapChi Backup').then(() => {
-        setToast(t.toastExportedJson);
+      void saveOrShareTextFile(jsonStr, `snapchi-backup-${dayTag}.json`, 'SAVE', 'SnapChi Backup').then((res) => {
+        if (res === 'DOCUMENTS') {
+          const isEn = latestSnapshot.settings.language === 'EN';
+          setToast(
+            isEn
+              ? 'Saved .json in Documents/SnapChi · Tap Share to back up'
+              : 'Đã lưu .json ở Tài liệu/SnapChi · Bấm Chia sẻ để gửi'
+          );
+        } else {
+          setToast(t.toastExportedJson);
+        }
       });
     });
 
     shareBkpBtn.addEventListener('click', () => {
+      if (!canExportBackup()) {
+        trialModalReason = 'BACKUP';
+        trialModalOpen = true;
+        renderAll(latestSnapshot);
+        return;
+      }
       const lang = latestSnapshot.settings.language;
       const jsonStr = core.exportBackupJson();
       const dayTag = new Date(latestSnapshot.simTime).toISOString().slice(0, 10);
       void saveOrShareTextFile(jsonStr, `snapchi-backup-${dayTag}.json`, 'SHARE', 'SnapChi Backup').then((res) => {
+        if (res === 'CANCELLED') return;
         setToast(
           res === 'SHARED'
             ? lang === 'EN'
@@ -2418,6 +3130,11 @@ export function createMailocketUi(core: MailocketCoreApi): MailocketUiApi {
     });
 
     unregisterBack = registerAndroidBackHandler(() => {
+      if (trialModalOpen) {
+        trialModalOpen = false;
+        renderAll(latestSnapshot);
+        return true;
+      }
       if (uiState.guideOpen) {
         uiState.guideOpen = false;
         renderAll(latestSnapshot);

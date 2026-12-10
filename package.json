@@ -7,7 +7,7 @@
     "dev": "vite",
     "lint": "biome check src tests",
     "deadcode": "fallow",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/gen-pwa-icons.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"

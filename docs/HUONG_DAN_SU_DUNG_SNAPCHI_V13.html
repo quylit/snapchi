@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hướng dẫn sử dụng SnapChi v1.3 — Nhật ký chi tiêu qua ảnh</title>
+  <style>
+    :root {
+      --bg: #fff8fa;
+      --card: #ffffff;
+      --ink: #241921;
+      --muted: #64535f;
+      --border: #f1dce4;
+      --accent: #e14b80;
+      --accent-soft: #ffeaf2;
+      --purple: #7c2ae8;
+      --ok-bg: #f0fdf4;
+      --ok-ink: #166534;
+      --ok-bd: #bbf7d0;
+      --warn-bg: #fffbeb;
+      --warn-ink: #92400e;
+      --warn-bd: #fde68a;
+      --info-bg: #eff6ff;
+      --info-ink: #1e40af;
+      --info-bd: #bfdbfe;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 20px 14px 48px;
+    }
+    .wrap { max-width: 840px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #241921 0%, #5b2149 60%, #7c2ae8 100%);
+      color: #fff;
+      padding: 26px 24px;
+      border-radius: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 28px rgba(36, 25, 33, 0.16);
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.25; }
+    .hero p { margin: 0; color: #f6e1ec; font-size: 14.5px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .badge {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 14px rgba(36, 25, 33, 0.04);
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    ol, ul { margin: 6px 0 0; padding-left: 20px; }
+    li { margin: 7px 0; }
+    .tip, .warn, .info {
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 13.5px;
+    }
+    .tip { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-bd); }
+    .warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-bd); }
+    .info { background: var(--info-bg); color: var(--info-ink); border: 1px solid var(--info-bd); }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .mini-box {
+      background: #fff9fb;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      font-size: 13.5px;
+    }
+    .mini-box strong { display: block; margin-bottom: 4px; color: var(--accent); }
+    .support-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 11px;
+      padding: 10px 16px;
+      font-size: 13.5px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn-zalo { background: #0068ff; color: #fff; }
+    .btn-msg { background: #eef2ff; color: #1d4ed8; border: 1px solid #c7d2fe; }
+    .btn-copy { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); }
+    .btn-copy.ok { background: #16a34a; color: #fff; border-color: #16a34a; }
+    code {
+      background: #f8edf2;
+      color: #7a1c4b;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>SnapChi v1.3 — Hướng dẫn sử dụng nhanh</h1>
+      <p>Ứng dụng chụp ảnh ghi chi tiêu phong cách Locket: mở máy là chụp, gõ tiền siêu nhanh, chạy mượt không cần mạng và không quảng cáo.</p>
+      <div class="badges">
+        <span class="badge">Dùng trên iPhone &amp; Android</span>
+        <span class="badge">Lưu 100% trên máy bạn</span>
+        <span class="badge">Không quảng cáo</span>
+        <span class="badge">Phiên bản v1.3</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2><span class="step-num">1</span> Cài đặt &amp; Nhập mã trên iPhone (Safari)</h2>
+      <ol>
+        <li><strong>Mở bằng Safari trước:</strong> Nếu bạn bấm đường link từ <strong>Zalo hoặc Messenger</strong>, hãy chạm dấu <strong>3 chấm (⋯)</strong> ở góc trên bên phải → chọn <strong>Mở bằng Safari</strong> (không dùng trực tiếp trong khung web của Zalo).</li>
+        <li><strong>Đưa ra Màn hình chính:</strong> Trong Safari, chạm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên hướng lên ở cạnh dưới) → <strong>kéo danh sách lên trên</strong> → chọn <strong>Thêm vào Màn hình chính</strong> → bấm <strong>Thêm</strong> ở góc phải trên.</li>
+        <li><strong>Mở từ biểu tượng ngoài màn hình:</strong> Đóng Safari lại, chạm biểu tượng <strong>SnapChi</strong> vừa xuất hiện trên Màn hình chính rồi mới bắt đầu chụp ảnh và nhập mã.</li>
+        <li><strong>Nhập mã mở khóa trọn đời:</strong> Bản web iPhone cho dùng thử miễn phí 5 ảnh đầu tiên. Khi đã có mã dạng <code>SNAP-XXXX-YYYY</code>, bấm nút <strong>Nhập mã / Mua</strong> ngay màn hình chính (hoặc vào <strong>Cài đặt ⚙ → Bản quyền &amp; Sao lưu</strong>), dán mã vào bấm <strong>Mở khóa</strong> là dùng không giới hạn và giữ nguyên toàn bộ ảnh đã chụp thử.</li>
+      </ol>
+      <div class="warn">
+        <strong>Mẹo tránh nhầm trên iPhone:</strong> Luôn thêm biểu tượng ra Màn hình chính <em>trước</em> khi chụp và nhập mã (vì iPhone tách riêng bộ nhớ của Safari và biểu tượng ngoài màn hình). Nếu lỡ nhập mã trong Safari rồi, bạn chỉ cần nhập lại đúng mã đó ở biểu tượng ngoài màn hình là mở bình thường.
+      </div>
+      <div class="info">
+        <strong>Lưu ảnh vào Thư viện Ảnh iPhone &amp; Quyền Máy ảnh:</strong>
+        <br />• Khi bấm <strong>Lưu ảnh về máy</strong> (hoặc <strong>Tải ảnh</strong> trong Nhật ký), bảng Chia sẻ iPhone sẽ hiện lên → chọn <strong>Lưu hình ảnh (Save Image)</strong> để lưu thẳng vào mục Ảnh.
+        <br />• Nếu lỡ bấm Từ chối quyền Máy ảnh, vào <strong>Cài đặt iPhone → Safari → Camera → Cho phép</strong> rồi mở lại SnapChi (hoặc bấm <strong>Thư viện</strong> để chọn ảnh sẵn).
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-num">2</span> Cài đặt SnapChi trên điện thoại Android (.apk)</h2>
+      <ol>
+        <li>Chạm trực tiếp vào tệp <strong>SnapChi.apk</strong> được gửi qua Zalo hoặc tải từ Google Drive.</li>
+        <li>Nếu điện thoại hỏi quyền cài đặt, chọn <strong>Cài đặt → Cho phép từ nguồn này</strong> rồi quay lại bấm <strong>Cài đặt</strong>.</li>
+        <li>Lần đầu mở app, bấm <strong>Cho phép khi dùng ứng dụng</strong> để bật Máy ảnh thật. (Bản Android đã mở sẵn đầy đủ, không giới hạn số ảnh).</li>
+      </ol>
+      <div class="tip">
+        <strong>An tâm khi gặp cảnh báo cài tệp ngoài CH Play:</strong> Vì SnapChi là bản mua đứt gọn nhẹ gửi trực tiếp (không chứa quảng cáo, không đòi đăng nhập, không tải ảnh lên mạng), Android có thể hiện thông báo <em>Google Play Protect</em>. Bạn chỉ cần chọn <strong>Vẫn cài đặt</strong> để hoàn tất.
+      </div>
+      <div class="warn">
+        <strong>Nếu lỡ bấm "Từ chối" quyền Máy ảnh:</strong> Chạm nút <strong>Bật lại quyền</strong> ngay trên khung chụp (hoặc bấm <strong>Chọn từ Thư viện</strong> để dùng ảnh sẵn). Nếu đã từ chối từ 2 lần trở lên, vào <strong>Cài đặt điện thoại → Ứng dụng → SnapChi → Quyền → Máy ảnh → Cho phép</strong> rồi quay lại bấm <strong>Thử lại</strong>.
+      </div>
+      <div class="info">
+        <strong>Khi nâng cấp bản mới:</strong> Chỉ cần bấm cài đè tệp <strong>SnapChi.apk</strong> mới là giữ nguyên toàn bộ ảnh và lịch sử chi tiêu.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-num">3</span> Chụp ảnh &amp; Ghi chi tiêu trong 5 giây</h2>
+      <ol>
+        <li>Mở <strong>SnapChi</strong> là vào thẳng khung chụp hình vuông: chạm nút tròn lớn để chụp (hoặc chạm <strong>Thư viện</strong> để chọn ảnh sẵn, <strong>Đổi cam</strong> để chuyển camera trước/sau).</li>
+        <li>Gõ nhanh số tiền kiểu đời thường: <strong>800k</strong> (= 800.000 đ), <strong>45.5k</strong> (= 45.500 đ), <strong>1.2tr</strong> (= 1.200.000 đ).</li>
+        <li>Chọn vị trí chữ trên ảnh (<strong>Giữa ảnh</strong> nổi bật hoặc <strong>Góc dưới</strong> gọn nhẹ), thêm ghi chú ngắn, chọn nhóm chi tiêu rồi bấm <strong>Lưu chi tiêu</strong>.</li>
+      </ol>
+      <div class="grid-2">
+        <div class="mini-box">
+          <strong>Chia sẻ 1 chạm</strong>
+          Bấm nút <strong>Chia sẻ</strong> để gửi ảnh chi tiêu có in sẵn số tiền thẳng sang <strong>Zalo, Messenger, Google Drive</strong>.
+        </div>
+        <div class="mini-box">
+          <strong>Lưu thẳng về Thư viện ảnh</strong>
+          Trên Android ảnh vào thẳng <strong>Thư viện Ảnh → Album SnapChi</strong>. Trên iPhone bảng Chia sẻ mở ra → chọn <strong>Lưu hình ảnh</strong>.
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-num">4</span> Nhật ký, Lịch chi tiêu &amp; Đổi hình nền 1 chạm</h2>
+      <ul>
+        <li><strong>Góc "Vừa chụp gần đây" &amp; Đổi nền 1 chạm:</strong> Ngay nửa dưới màn hình chụp hiển thị 4 ảnh chi tiêu mới nhất (chạm là xem lại ngay) kèm thanh đổi nhanh <strong>5 mẫu nền có sẵn</strong> hoặc nút <strong>🖼 Ảnh máy</strong> lấy ảnh riêng làm nền.</li>
+        <li><strong>Xem lại ảnh đã chụp:</strong> Bấm <strong>Vuốt lên xem nhật ký</strong> để lướt từng khoản, hoặc bấm <strong>Lưới</strong> để xem trọn tháng. Trên Android có thể vuốt/bấm nút <strong>Quay lại</strong> mượt như app gốc.</li>
+        <li><strong>Lịch chi tiêu &amp; Ngày đèn đỏ:</strong> Chạm mục <strong>Hôm nay</strong> trên thanh trên để xem 4 góc nhìn (<em>Hôm nay · Tuần · Tháng · Nhìn lại</em>), lịch căn đúng Thứ 2 – Chủ Nhật, đặt ngày đầu kỳ lương (1–28) và bật công tắc chấm <strong>ngày đèn đỏ ❤️</strong> 1 chạm.</li>
+        <li><strong>Tùy biến sâu:</strong> Vào <strong>Cài đặt (⚙)</strong> để đổi 5 bảng màu, đổi ngôn ngữ <strong>Tiếng Việt / English</strong>, và tự thêm/sửa tối đa <strong>12 nhóm chi tiêu</strong>.</li>
+        <li><strong>Đọc hóa đơn tự động (tùy chọn):</strong> Khi có mạng, bạn có thể tự dán mã AI miễn phí (Groq hoặc Google AI) trong Cài đặt để bấm <strong>Đọc hóa đơn</strong> tự điền số tiền; mất mạng app vẫn nhập tay bình thường.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-num">5</span> Quyền riêng tư &amp; Sao lưu an toàn khi đổi máy</h2>
+      <div class="tip">
+        <strong>Cam kết riêng tư tuyệt đối:</strong> Toàn bộ ảnh và sổ chi tiêu được lưu <strong>100% ngay trên điện thoại của bạn</strong>, không tạo tài khoản và không tải ảnh lên máy chủ lạ. (Chỉ khi nào bạn chủ động tự gắn mã AI đọc hóa đơn và bấm <em>Đọc hóa đơn</em>, tấm ảnh hóa đơn đó mới được gửi tới dịch vụ AI bạn chọn để đọc số tiền).
+      </div>
+      <ol style="margin-top:12px;">
+        <li>Định kỳ mỗi tuần hoặc trước khi đổi điện thoại, vào <strong>Cài đặt (⚙) → Bản quyền &amp; Sao lưu</strong>.</li>
+        <li>Bấm <strong>Chia sẻ sao lưu (Zalo / Drive)</strong> để gửi tệp sao lưu vào <em>Cloud của tôi trên Zalo</em> hoặc <em>Google Drive</em> (hoặc bấm <strong>Tải tệp sao lưu về máy</strong>).</li>
+        <li>Khi sang máy mới, chọn chế độ khôi phục rồi bấm <strong>Khôi phục từ file</strong>:
+          <ul>
+            <li><strong>Gộp thêm (Khuyên dùng):</strong> Giữ nguyên toàn bộ ảnh đang có trên máy và chỉ bổ sung thêm các khoản còn thiếu từ tệp sao lưu.</li>
+            <li><strong>Thay thế toàn bộ:</strong> Xóa sạch dữ liệu hiện tại trên máy để nạp lại y nguyên theo tệp sao lưu (chỉ dùng khi máy mới chưa có ảnh nào).</li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-num">6</span> Hỗ trợ kỹ thuật &amp; Cấp mã mở khóa</h2>
+      <p style="margin:0;">Cần hỗ trợ cài đặt, đổi máy hoặc lấy mã mở khóa trọn đời cho iPhone, bạn nhắn trực tiếp cho <strong>G-Store AI</strong>:</p>
+      <div class="support-row">
+        <a id="linkZalo" class="btn btn-zalo" target="_blank" rel="noopener noreferrer">💬 Nhắn Zalo 0981641951</a>
+        <a id="linkMsg" class="btn btn-msg" target="_blank" rel="noopener noreferrer">💙 Nhắn Facebook Messenger</a>
+        <button class="btn btn-copy" type="button" onclick="copyPhone(this)">📋 Copy số Zalo 0981641951</button>
+      </div>
+    </section>
+
+    <div class="footer">SnapChi v1.3 · G-Store AI · Gọn – Thật – Dễ dùng</div>
+  </div>
+
+  <script>
+    (function () {
+      var phone = '0981641951';
+      var z = document.getElementById('linkZalo');
+      var m = document.getElementById('linkMsg');
+      if (z) z.href = ['https:/', 'zalo.me', phone].join('/');
+      if (m) m.href = ['https:/', 'www.facebook.com', 'quyetchienquyetthangk63', ''].join('/');
+    })();
+    function copyPhone(btn) {
+      var text = '0981641951';
+      var done = function () {
+        btn.textContent = '✓ Đã copy 0981641951';
+        btn.classList.add('ok');
+        setTimeout(function () {
+          btn.textContent = '📋 Copy số Zalo 0981641951';
+          btn.classList.remove('ok');
+        }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(done);
+      } else {
+        done();
+      }
+    }
+  </script>
+</body>
+</html>

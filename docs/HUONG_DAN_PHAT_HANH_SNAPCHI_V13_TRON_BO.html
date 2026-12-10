@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hướng dẫn Phát hành Trọn bộ SnapChi V1.3 (iOS Cloudflare Pages + Android APK/AAB)</title>
+  <style>
+    :root {
+      --bg: #fff8fa;
+      --card: #ffffff;
+      --ink: #241921;
+      --muted: #665662;
+      --border: #f0dce3;
+      --accent: #e14b80;
+      --green-bg: #f0fdf4;
+      --green-ink: #166534;
+      --blue-bg: #eff6ff;
+      --blue-ink: #1d4ed8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 24px 16px 48px;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #241921, #6b2149);
+      color: #fff;
+      padding: 26px 28px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 24px; }
+    .hero p { margin: 0; color: #f6dce8; font-size: 15px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(36, 25, 33, 0.04);
+    }
+    h2 { margin: 0 0 12px; font-size: 19px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #fdf2f6; }
+    .badge-ok {
+      display: inline-block;
+      background: var(--green-bg);
+      color: var(--green-ink);
+      border: 1px solid #bbf7d0;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .cmd-box {
+      position: relative;
+      background: #1e1822;
+      color: #f8fafc;
+      padding: 14px 86px 14px 16px;
+      border-radius: 12px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      margin: 10px 0;
+    }
+    .copy-btn {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tip {
+      background: var(--blue-bg);
+      color: var(--blue-ink);
+      border: 1px solid #bfdbfe;
+      padding: 13px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    ol { padding-left: 20px; margin: 0; }
+    li { margin-bottom: 9px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>Cẩm nang Phát hành Trọn bộ SnapChi V1.3</h1>
+      <p>Đã vượt qua toàn bộ kiểm thử (17/17 bộ kiểm thử lõi, kiểm tra mã sạch và 3/3 kịch bản trình duyệt tự động Lớp 2–6). Sẵn sàng phát hành đồng thời cho iPhone (Cloudflare Pages) và Android (APK / AAB).</p>
+    </header>
+
+    <section class="card">
+      <h2>1. Kết quả kiểm thử trước khi phát hành</h2>
+      <table>
+        <thead>
+          <tr><th>Hạng mục</th><th>Kết quả</th><th>Ghi chú</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Biên dịch &amp; sinh icon PNG (180 / 512)</td><td><span class="badge-ok">ĐẠT</span></td><td>Thư mục <code>dist/</code> đã sẵn sàng đẩy lên Cloudflare Pages.</td></tr>
+          <tr><td>17 bộ kiểm thử lõi (gồm Bộ 17 bản quyền)</td><td><span class="badge-ok">17/17 ĐẠT</span></td><td>Khóa dùng thử 5 ảnh trên web, APK/máy tính luôn mở Full.</td></tr>
+          <tr><td>Kiểm tra chuẩn mã (Lint)</td><td><span class="badge-ok">0 LỖI</span></td><td>Mã nguồn sạch, không cảnh báo.</td></tr>
+          <tr><td>Kiểm thử giao diện &amp; offline (Playwright Lớp 2–6)</td><td><span class="badge-ok">3/3 ĐẠT</span></td><td>Khung ngắm, 4 ảnh gần đây, đổi nền, OCR, chạy offline 1 tệp đều xanh.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>2. Đẩy bản Web iPhone (iOS) lên Cloudflare Pages (2 phút)</h2>
+      <ol>
+        <li>Mở trang quản trị <strong>Cloudflare Dashboard</strong> → chọn <strong>Workers &amp; Pages</strong> → bấm <strong>Create</strong> → chọn tab <strong>Pages</strong> → chọn <strong>Upload assets</strong> (Tải thư mục trực tiếp).</li>
+        <li>Đặt tên dự án: <code>snapchi</code> → bấm <strong>Create project</strong>.</li>
+        <li>Kéo thả toàn bộ thư mục <code>Z:\AI_System\workspace\mailocket\dist</code> vào khung tải lên → bấm <strong>Deploy site</strong>.</li>
+        <li>Nhận đường link miễn phí dạng <code>https://snapchi.pages.dev</code>. Khách iPhone mở bằng <strong>Safari</strong> → bấm <em>Chia sẻ</em> → <em>Thêm vào Màn hình chính</em> để dùng offline như app thật.</li>
+      </ol>
+      <div class="tip">
+        <strong>Cấp mã mở khóa cho khách iPhone:</strong> Trên web <code>https://</code>, khách dùng thử miễn phí 5 ảnh đầu tiên. Khi khách chốt mua, bạn mở tệp <code>docs/TAO_MA_MO_KHOA_SNAPCHI.html</code> để bấm sinh mã <code>SNAP-XXXX-YYYY</code> gửi Zalo cho khách nhập vào mục <strong>Bản quyền</strong>.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Đẩy bản cập nhật mới nhất lên GitHub để xuất SnapChi.apk &amp; SnapChi.aab</h2>
+      <p>Mở <strong>PowerShell</strong> và dán lệnh sau để đồng bộ bản V1.3 mới nhất (có 4 ảnh gần đây, đổi nền 1 chạm, lưu thẳng vào Thư viện ảnh Android):</p>
+      <div class="cmd-box">
+        <button class="copy-btn" onclick="copyText('cmd-git', this)">Copy</button>
+        <code id="cmd-git">cd Z:\AI_System\workspace\mailocket; git add -A; git commit -m "Release SnapChi V1.3 full (iOS PWA license + Android gallery)"; git push origin master</code>
+      </div>
+      <p>Sau ~2 phút, vào <code>https://github.com/quylit/snapchi/actions</code> → bấm lượt chạy mới nhất → tải <strong>SnapChi-V1.3-Android</strong> (gồm cả <code>SnapChi.apk</code> bán qua tay và <code>SnapChi.aab</code> nộp CH Play).</p>
+    </section>
+  </div>
+  <script>
+    function copyText(id, btn) {
+      const text = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = 'Đã copy!';
+        setTimeout(() => { btn.textContent = old; }, 1500);
+      });
+    }
+  </script>
+</body>
+</html>

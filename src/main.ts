@@ -1,6 +1,18 @@
 import './ui/styles.css';
+import { isNativeAndroid } from './core/nativeBridge';
 import { createMailocketCore } from './core/store';
 import { createMailocketUi } from './ui/appShell';
+
+function registerPwaServiceWorker(): void {
+  if (isNativeAndroid()) return;
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (window.location.protocol !== 'https:') return;
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Ignore SW registration errors on restricted environments
+    });
+  });
+}
 
 function bootstrapMailocket(): void {
   const root = document.getElementById('app');
@@ -30,3 +42,4 @@ function bootstrapMailocket(): void {
 }
 
 bootstrapMailocket();
+registerPwaServiceWorker();

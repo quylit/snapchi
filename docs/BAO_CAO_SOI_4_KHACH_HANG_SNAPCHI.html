@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Báo Cáo Soi Trải Nghiệm 4 Khách Hàng &amp; Luồng iPhone — SnapChi V1.3</title>
+  <style>
+    :root {
+      --bg: #fff8fa;
+      --card: #ffffff;
+      --ink: #231820;
+      --muted: #665561;
+      --border: #f0dce4;
+      --accent: #e14b80;
+      --accent-soft: #ffeaf2;
+      --purple: #6d28d9;
+      --ok-bg: #f0fdf4;
+      --ok-ink: #166534;
+      --ok-bd: #bbf7d0;
+      --warn-bg: #fffbeb;
+      --warn-ink: #92400e;
+      --warn-bd: #fde68a;
+      --danger-bg: #fef2f2;
+      --danger-ink: #991b1b;
+      --danger-bd: #fecaca;
+      --info-bg: #eff6ff;
+      --info-ink: #1e40af;
+      --info-bd: #bfdbfe;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 20px 14px 56px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #241921 0%, #5b2149 58%, #7c2ae8 100%);
+      color: #fff;
+      padding: 26px 24px;
+      border-radius: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 28px rgba(36, 25, 33, 0.16);
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.25; }
+    .hero p { margin: 0; color: #f7e4ee; font-size: 14.5px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .badge {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 14px rgba(36, 25, 33, 0.04);
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h3 { margin: 14px 0 6px; font-size: 15px; color: var(--accent); }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .t-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-bd); }
+    .t-inf { background: var(--info-bg); color: var(--info-ink); border: 1px solid var(--info-bd); }
+    .t-p1 { background: var(--danger-bg); color: var(--danger-ink); border: 1px solid var(--danger-bd); }
+    .t-p2 { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-bd); }
+    .t-p3 { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 12.5px;
+    }
+    tr:last-child td { border-bottom: none; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .persona, .stage-box {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      background: #fffbfd;
+      margin-bottom: 12px;
+    }
+    .persona { margin-bottom: 0; }
+    .persona-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .persona-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0;
+    }
+    ul { margin: 6px 0 0; padding-left: 18px; }
+    li { margin: 6px 0; font-size: 13.8px; }
+    .good { color: var(--ok-ink); font-weight: 700; }
+    .bad { color: var(--danger-ink); font-weight: 700; }
+    .fix { color: var(--purple); font-weight: 700; }
+    .box-ok {
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      border: 1px solid var(--ok-bd);
+      font-size: 13.5px;
+    }
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 22px;
+    }
+    @media (max-width: 640px) {
+      table, thead, tbody, th, td, tr { display: block; }
+      thead { display: none; }
+      tr { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px; padding: 8px; background: #fff; }
+      td { border-bottom: none; padding: 4px 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>Báo Cáo Soi Trải Nghiệm Toàn Diện — SnapChi V1.3</h1>
+      <p>Gộp đầy đủ 2 đợt soi: Hội đồng 4 Khách hàng khó tính + Phân tích 5 chặng kẹt chi tiết trên iPhone · Chỉ soi &amp; ghi nhận, chưa chỉnh sửa mã nguồn.</p>
+      <div class="badges">
+        <span class="badge">Cập nhật: 10/12/2026</span>
+        <span class="badge">6 điểm ưu tiên sửa chung</span>
+        <span class="badge">5 chặng dễ kẹt trên iPhone</span>
+        <span class="badge">Đã ghi danh sách chờ duyệt trong dự án</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>1. 6 Điểm Dễ Làm Khách Bỏ App Hoặc Ngại Mua Mã Nhất (Xếp Theo Thứ Tự Nên Sửa Trước)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:6%">#</th>
+            <th style="width:28%">Vấn đề khách gặp thực tế</th>
+            <th style="width:16%">Nhóm bị ảnh hưởng</th>
+            <th style="width:14%">Mức độ</th>
+            <th style="width:36%">Cách sửa gọn, ra tiền ngay</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1</strong></td>
+            <td><strong>Hộp thoại hết dùng thử 5 ảnh KHÔNG có giá &amp; nút mua mã</strong>, lại chặn đột ngột sau khi khách đã chụp và gõ xong ảnh thứ 6. <span class="tag t-ok">ĐÃ XÁC THỰC</span></td>
+            <td>Gen Z, iPhone, Người đi làm</td>
+            <td><span class="tag t-p1">Sửa ngay</span></td>
+            <td>Hiện thẻ nhỏ <em>"Dùng thử 2/5 ảnh"</em> ngay màn chính để đỡ sốc; thêm ngay <strong>giá mua đứt + nút 1 chạm sang Zalo G-Store AI</strong> ngay trong bảng mở khóa.</td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td><strong>Hướng dẫn gửi khách bị lẫn mẫu tin nhắn nội bộ của chủ shop</strong> ("Copy tin nhắn gửi khách Zalo"), phần iPhone chỉ có 1 câu (quên dạy mở Safari &amp; chỗ nhập mã), thư mục vẫn còn tệp Word tên cũ <em>Mailocket</em>. <span class="tag t-ok">ĐÃ XÁC THỰC</span></td>
+            <td>iPhone, Người đi làm kỹ tính</td>
+            <td><span class="tag t-p1">Sửa ngay</span></td>
+            <td>Tách riêng mẫu tin nhắn bán hàng ra tệp nội bộ; bổ sung mục iPhone đủ bước <em>"Mở bằng Safari"</em> + chỗ nhập mã; dọn hoặc thay tệp Word cũ.</td>
+          </tr>
+          <tr>
+            <td><strong>3</strong></td>
+            <td><strong>Lưu ảnh trên iPhone ở màn Nhật ký báo sai trạng thái</strong> (báo luôn "Đã tải về máy" dù khách chưa bấm <em>Lưu hình ảnh</em>); lỡ bấm Hủy bảng Chia sẻ lại bật thêm hộp tải tệp rối mắt. <span class="tag t-ok">ĐÃ XÁC THỰC</span></td>
+            <td>iPhone không rành công nghệ</td>
+            <td><span class="tag t-p1">Sửa sớm</span></td>
+            <td>Đồng bộ câu nhắc <em>Chọn "Lưu hình ảnh" trong bảng Chia sẻ</em> ở cả màn Nhật ký/Lưới; nếu khách chủ động đóng bảng Chia sẻ thì dừng êm, không bật tải tệp lạ.</td>
+          </tr>
+          <tr>
+            <td><strong>4</strong></td>
+            <td><strong>Trong app chưa có 1 dòng cam kết lưu ảnh 100% trên máy</strong> và mục Sao lưu dùng nhiều chữ kỹ thuật (<em>.json</em>, <em>Gộp thêm / Thay thế toàn bộ</em>) dễ bấm nhầm mất ảnh. <span class="tag t-ok">ĐÃ XÁC THỰC</span></td>
+            <td>Người đi làm kỹ tính, Android</td>
+            <td><span class="tag t-p2">Nên sửa</span></td>
+            <td>Thêm 1 dòng cam kết ngắn trong Cài đặt &amp; bảng Mở khóa (<em>"Ảnh lưu 100% trên máy bạn, không gửi lên mạng"</em>); đổi nhãn sao lưu dễ hiểu hơn và thêm câu cảnh báo nhỏ dưới nút <em>Thay thế toàn bộ</em>.</td>
+          </tr>
+          <tr>
+            <td><strong>5</strong></td>
+            <td><strong>Khách Android dễ sợ khi gặp cảnh báo cài tệp APK ngoài CH Play</strong> <span class="tag t-inf">SUY LUẬN</span>; nếu lỡ từ chối quyền Máy ảnh, khung chụp vẫn chạy hình tròn hoạt hình giả và bấm chụp vẫn ra hình giả đó <span class="tag t-ok">ĐÃ XÁC THỰC</span>.</td>
+            <td>Người dùng Android</td>
+            <td><span class="tag t-p2">Nên sửa</span></td>
+            <td>Thêm 1 ô trấn an về cảnh báo <em>Google Play Protect</em> vào hướng dẫn; khi chưa có quyền Máy ảnh, đổi nút chụp sang nhắc bật quyền hoặc mở ngay <strong>Thư viện ảnh</strong> thay vì chụp hình giả.</td>
+          </tr>
+          <tr>
+            <td><strong>6</strong></td>
+            <td><strong>Ảnh nền riêng từ máy bị phủ mờ cố định khá đục</strong> (không chỉnh được độ đậm/nhạt) <span class="tag t-ok">ĐÃ XÁC THỰC</span>; trên màn hình điện thoại ngắn kèm thanh nhắc iPhone dễ làm dẹt dải 4 ảnh gần đây <span class="tag t-inf">SUY LUẬN</span>.</td>
+            <td>Sinh viên / Gen Z</td>
+            <td><span class="tag t-p3">Tối ưu thêm</span></td>
+            <td>Thêm 3 mức độ mờ nền (<em>Rõ / Vừa / Mờ</em>) giống Sổ Nhà Mình; thu gọn nhẹ khoảng cách dọc trên màn nhỏ và dịch nốt vài nút lẻ còn sót khi bật tiếng Anh.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>2. Soi Chi Tiết Từng Vai Trong Hội Đồng 4 Khách Hàng</h2>
+      <div class="grid-2">
+        <div class="persona">
+          <div class="persona-head">
+            <h3 class="persona-title">Vai 1 — Sinh viên / Gen Z mê kiểu Locket</h3>
+            <span class="tag t-ok">Gu thẩm mỹ &amp; Trải nghiệm</span>
+          </div>
+          <ul>
+            <li><span class="good">Điểm rất cuốn:</span> Khung chụp vuông bo góc mềm rất giống Locket; dải 4 ảnh vừa chụp có gắn giá tiền gọn gàng, 4 ô trống bấm là chụp ngay; thanh 5 nền màu + nút chọn ảnh máy ngay màn chính tiện tay không phải mò Cài đặt. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Điểm tụt hứng:</span> Chọn ảnh cá nhân làm hình nền thì bị lớp phủ mờ đục che khá dày, không có nút chỉnh rõ hơn. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Điểm dễ thoát app:</span> Giới hạn 5 ảnh dùng thử trên web là vừa đủ thử 1–2 ngày, nhưng không báo đếm ngược bên ngoài; đến ảnh thứ 6 chụp + gõ tiền xong mới bị khóa, lại không thấy giá hay nút mua mã. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Rủi ro màn nhỏ:</span> Màn chụp nhồi đủ khung ảnh + nút chụp + thẻ 4 ảnh + thanh nền + 2 nút đáy trong 1 khung cố định, máy nhỏ dễ hơi bí. <span class="tag t-inf">SUY LUẬN</span></li>
+          </ul>
+        </div>
+
+        <div class="persona">
+          <div class="persona-head">
+            <h3 class="persona-title">Vai 2 — Người dùng iPhone không rành công nghệ</h3>
+            <span class="tag t-ok">Thao tác &amp; Dễ bỏ dở</span>
+          </div>
+          <ul>
+            <li><span class="good">Điểm làm tốt:</span> Đã có thanh nhắc cài ra Màn hình chính tự hiện trên Safari và có hướng dẫn 3 bước trong Cài đặt; ô nhập mã tự động viết hoa và bỏ khoảng trắng nên khách gõ dính liền hay gõ thường vẫn nhận. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Điểm rất dễ kẹt:</span> Bấm link từ Zalo/Messenger mở khung web bên trong không có nút <em>Thêm vào Màn hình chính</em>, nhưng cả app lẫn hướng dẫn chưa dặn phải bấm <strong>Mở bằng Safari</strong> trước. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Điểm gây rối lúc lưu ảnh:</span> Xem lại ảnh cũ trong Nhật ký bấm <em>Tải ảnh</em> thì báo luôn "Đã tải về máy" thay vì nhắc chọn <em>Lưu hình ảnh</em> trong bảng Chia sẻ iOS; lỡ bấm Hủy bảng Chia sẻ lại nhảy ra hộp tải tệp của Safari. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Nhập mã bị giấu:</span> Nếu khách mua trước khi chạm mốc 5 ảnh thì khó tìm chỗ nhập vì nằm sâu trong <em>Cài đặt → AI, Sao lưu &amp; iPhone</em>. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+          </ul>
+        </div>
+
+        <div class="persona">
+          <div class="persona-head">
+            <h3 class="persona-title">Vai 3 — Người dùng Android ngại tệp lạ &amp; sợ mất ảnh</h3>
+            <span class="tag t-ok">Cài đặt &amp; An tâm dữ liệu</span>
+          </div>
+          <ul>
+            <li><span class="good">Điểm làm tốt:</span> Bản Android mở sẵn toàn bộ không giới hạn; lưu ảnh thẳng vào Album SnapChi trong Thư viện Ảnh; nút Quay lại của Android hoạt động mượt; lỡ từ chối quyền Máy ảnh 2 lần app chỉ đúng đường dẫn vào Cài đặt máy. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Nỗi sợ lúc cài APK:</span> Hướng dẫn chưa báo trước cảnh báo của Google Play Protect khi cài file ngoài CH Play nên người dùng phổ thông dễ tưởng virus rồi xóa file. <span class="tag t-inf">SUY LUẬN</span></li>
+            <li><span class="bad">Lệch cảm giác khi từ chối Máy ảnh:</span> Sau khi từ chối quyền Máy ảnh, khung chụp vẫn hiện hình tròn cam chuyển động và bấm nút chụp vẫn lưu được tấm hình giả đó. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Nỗi sợ mất ảnh khi đổi máy:</span> Mục Sao lưu ghi <em>.json</em> và để 2 nút <em>Gộp thêm</em> / <em>Thay thế toàn bộ</em> cạnh nhau không có dòng giải thích — khách sợ bấm nhầm mất ảnh cũ. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+          </ul>
+        </div>
+
+        <div class="persona">
+          <div class="persona-head">
+            <h3 class="persona-title">Vai 4 — Người đi làm kỹ tính sợ mua hớ &amp; soi riêng tư</h3>
+            <span class="tag t-ok">Minh bạch &amp; Chốt đơn</span>
+          </div>
+          <ul>
+            <li><span class="good">Điểm tạo thiện cảm:</span> Mở khóa 1 lần giữ trọn toàn bộ 5 ảnh đã chụp thử, không mất dữ liệu; app thật sự lưu mọi thứ ngay trên máy, không buộc đăng nhập tài khoản. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Thiếu cam kết rõ ngay trong app:</span> Mở app ra không thấy dòng nào ghi <em>"100% lưu trên máy, không tải ảnh lên mạng"</em>; nên nói rõ thêm chỉ khi tự gắn mã AI đọc hóa đơn mới gửi ảnh đi đọc chữ. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Mất điểm chuyên nghiệp từ tài liệu:</span> File hướng dẫn HTML gửi khách bị lẫn nguyên khung <em>"Copy tin nhắn gửi khách Zalo"</em> của người bán; thư mục gửi khách vẫn còn file Word cũ mang tên <em>Mailocket</em>. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+            <li><span class="bad">Chưa rõ quyền lợi bản mua đứt:</span> Bảng khóa 5 ảnh chưa liệt kê 3 ý ngắn: <em>Mua 1 lần dùng mãi mãi · Không giới hạn ảnh &amp; sao lưu · Không quảng cáo</em>. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Phân Tích Sâu 5 Chặng Khách iPhone Hay Kẹt Nhất (Từ Link Zalo Đến Nhập Mã)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:20%">Chặng</th>
+            <th style="width:46%">Điểm dễ kẹt thực tế</th>
+            <th style="width:16%">Nguy cơ rơi khách</th>
+            <th style="width:18%">Kiểm chứng</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Bấm link trong Zalo</strong></td>
+            <td>Mở bằng trình duyệt nhỏ của Zalo không có nút <em>Thêm vào Màn hình chính</em> nhưng thanh nhắc trong app vẫn kêu bấm.</td>
+            <td><span class="tag t-p1">Rất cao</span></td>
+            <td><span class="tag t-ok">ĐÃ XÁC THỰC</span> <span class="tag t-inf">SUY LUẬN</span></td>
+          </tr>
+          <tr>
+            <td><strong>2. Đưa ra Màn hình chính</strong></td>
+            <td>Bấm Chia sẻ xong không kéo danh sách lên nên không thấy nút cài; lỡ bấm <code>×</code> tắt thanh nhắc là mất hẳn.</td>
+            <td><span class="tag t-p2">Cao</span></td>
+            <td><span class="tag t-ok">ĐÃ XÁC THỰC</span> <span class="tag t-inf">SUY LUẬN</span></td>
+          </tr>
+          <tr>
+            <td><strong>3. Lệch thứ tự cài &amp; nhập mã</strong></td>
+            <td>Chụp thử hoặc nhập mã ngay trong Safari rồi mới thêm ra Màn hình chính → mở biểu tượng ngoài màn hình lại thấy trắng dữ liệu, đòi nhập mã lại.</td>
+            <td><span class="tag t-p1">Rất cao</span></td>
+            <td><span class="tag t-inf">SUY LUẬN</span></td>
+          </tr>
+          <tr>
+            <td><strong>4. Máy ảnh &amp; Lưu ảnh iOS</strong></td>
+            <td>Lỡ từ chối Máy ảnh app chỉ đường dẫn kiểu Android (<em>Cài đặt → Ứng dụng → SnapChi</em>); bấm Hủy bảng Chia sẻ khi lưu ảnh lại bật hộp tải tệp lạ; tải ảnh ở Nhật ký báo sai câu nhắc.</td>
+            <td><span class="tag t-p2">Trung bình</span></td>
+            <td><span class="tag t-ok">ĐÃ XÁC THỰC</span></td>
+          </tr>
+          <tr>
+            <td><strong>5. Chạm mốc 5 ảnh &amp; Nhập mã</strong></td>
+            <td>Đang chụp ảnh thứ 6 mới bị chặn ngang, bảng khóa thiếu giá &amp; nút nhắn Zalo mua mã; muốn nhập mã sớm khó tìm vì nằm sâu trong thẻ 3 của Cài đặt.</td>
+            <td><span class="tag t-p2">Cao</span></td>
+            <td><span class="tag t-ok">ĐÃ XÁC THỰC</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="stage-box" style="margin-top:14px;">
+        <h3>Chi tiết cách gỡ gọn 5 chặng iPhone</h3>
+        <ul>
+          <li><span class="fix">Gỡ Chặng 1 (Zalo → Safari):</span> Dặn ngay dòng đầu tin nhắn: <em>"Bấm dấu 3 chấm góc trên bên phải Zalo → chọn <strong>Mở bằng Safari</strong> trước."</em> Trong app nên tự nhận diện trình duyệt trong Zalo/Messenger để đổi câu nhắc cho đúng.</li>
+          <li><span class="fix">Gỡ Chặng 2 (Kéo bảng Chia sẻ):</span> Ghi rõ <em>"Chạm nút Chia sẻ ở cạnh dưới → <strong>kéo danh sách lên trên</strong> → chọn <strong>Thêm vào Màn hình chính</strong> → bấm <strong>Thêm</strong>."</em></li>
+          <li><span class="fix">Gỡ Chặng 3 (Khóa thứ tự chống trắng dữ liệu):</span> Dặn cứng: <strong>Đưa ra Màn hình chính trước → Đóng Safari → Mở biểu tượng SnapChi ngoài màn hình rồi mới chụp &amp; nhập mã.</strong> Kèm trấn an: nếu lỡ nhập nhầm trong Safari thì nhập lại chính mã đó ngoài biểu tượng vẫn mở bình thường.</li>
+          <li><span class="fix">Gỡ Chặng 4 (Đúng câu chữ iPhone):</span> Tách riêng câu nhắc bật quyền Máy ảnh cho iPhone (<em>Cài đặt → Safari → Camera</em> hoặc tải lại trang); khi khách bấm Hủy bảng Chia sẻ thì dừng êm, và đồng bộ câu nhắc <em>Chọn "Lưu hình ảnh"</em> ở cả màn Nhật ký/Lưới.</li>
+          <li><span class="fix">Gỡ Chặng 5 (Rõ chỗ mua &amp; chỗ nhập mã):</span> Hiện thẻ nhỏ <em>"Dùng thử 2/5 · Nhập mã"</em> ngay màn chính; bảng khóa 5 ảnh gắn luôn giá mua đứt + nút 1 chạm mở Zalo G-Store AI; thêm chữ <em>"Bản quyền"</em> vào tên thẻ Cài đặt thứ 3.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Soi Riêng 2 Tệp Hướng Dẫn Hiện Có</h2>
+      <ul>
+        <li><strong>Tệp <code>HUONG_DAN_SU_DUNG_SNAPCHI_V13.html</code>:</strong> Đẹp, dễ đọc, nhưng cần (1) cắt bỏ khung <em>"Copy tin nhắn gửi khách Zalo"</em> sang tệp nội bộ; (2) viết đủ 3–4 bước cài &amp; nhập mã trên iPhone; (3) thêm 2 dòng trấn an cảnh báo <em>Google Play Protect</em> cho khách Android. <span class="tag t-ok">ĐÃ XÁC THỰC</span></li>
+        <li><strong>Tệp <code>Huong_Dan_Su_Dung_Mailocket.docx</code>:</strong> Tệp cũ từ ngày 02/12/2026, vẫn mang tên cũ <strong>Mailocket</strong>. Nên cất đi hoặc thay bằng bản mới mang tên <em>SnapChi V1.3</em> để tránh gửi nhầm khách. <span class="tag t-ok">ĐÃ XÁC THỰC</span> (tên tệp &amp; ngày sửa) · <span class="tag t-inf">SUY LUẬN</span> (nội dung bên trong).</li>
+      </ul>
+      <div class="box-ok">
+        <strong>Chốt lưu trữ:</strong> Toàn bộ lỗi soi ở cả 2 đợt đã được lưu đồng bộ vào 3 nơi sạch sẽ — danh sách chờ duyệt kỹ thuật trong dự án (<code>workspace/mailocket/.ai/CHANGE_REQUESTS.md</code>) và báo cáo HTML đầy đủ cho chủ máy đọc (<code>workspace/mailocket/docs/BAO_CAO_SOI_4_KHACH_HANG_SNAPCHI.html</code> &amp; <code>huong_dan/snapchi/BAO_CAO_SOI_4_KHACH_HANG_SNAPCHI.html</code>).
+      </div>
+    </section>
+
+    <div class="footer">Báo cáo Hội đồng 4 Khách Hàng &amp; Luồng iPhone · SnapChi V1.3 · Không chỉnh sửa mã nguồn dự án</div>
+  </div>
+</body>
+</html>
